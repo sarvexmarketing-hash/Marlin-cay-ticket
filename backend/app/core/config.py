@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from typing import List
 from pydantic import field_validator, model_validator
@@ -73,7 +74,14 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> List[str]:
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+        origins = [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+        for env_key in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+            host = os.getenv(env_key, "").strip()
+            if host:
+                origin = host if host.startswith("http") else f"https://{host}"
+                if origin not in origins:
+                    origins.append(origin)
+        return origins
 
     @field_validator("APP_ENV")
     @classmethod
@@ -85,6 +93,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
+        if os.getenv("VERCEL") and self.UPLOAD_DIR == "uploads":
+            self.UPLOAD_DIR = "/tmp/uploads"
         if self.APP_ENV == "production":
             if "dev-only" in self.JWT_SECRET_KEY or "change-me" in self.JWT_SECRET_KEY or len(self.JWT_SECRET_KEY) < 32:
                 raise ValueError("Production requires a strong JWT_SECRET_KEY (>= 32 chars)")

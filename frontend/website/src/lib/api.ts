@@ -1,7 +1,7 @@
 export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+  process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 export const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
+  process.env.NEXT_PUBLIC_BACKEND_URL || "";
 
 export interface HighlightItem {
   title: string;
@@ -161,9 +161,20 @@ export function formatTime12h(timeStr: string): string {
   return `${hour12}:${m} ${period}`;
 }
 
+async function getServerBackendOrigin(): Promise<string> {
+  const { connection } = await import("next/server");
+  await connection();
+  const boundUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL;
+  if (boundUrl) {
+    return boundUrl.replace(/\/$/, "");
+  }
+  return "http://localhost:8000";
+}
+
 export async function fetchActiveEvent(): Promise<PublicEvent | null> {
   try {
-    const res = await fetch(`${API_URL}/public/events/active`, {
+    const backendOrigin = await getServerBackendOrigin();
+    const res = await fetch(new URL("/api/v1/public/events/active", backendOrigin), {
       cache: "no-store",
     });
     if (!res.ok) return null;

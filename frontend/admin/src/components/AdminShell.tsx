@@ -83,7 +83,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5 dark:border-white/10">
           <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full border border-slate-300 bg-white dark:border-white/20">
             <img
-              src="/images/marlin-cay-logo.png"
+              src="/admin/images/marlin-cay-logo.png"
               alt="Marlin Cay Logo"
               className="h-full w-full object-cover"
             />

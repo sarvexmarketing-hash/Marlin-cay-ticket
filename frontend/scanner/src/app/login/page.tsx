@@ -48,7 +48,7 @@ export default function ScannerLoginPage() {
         <div className="flex items-center gap-3">
           <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-white/20 bg-white">
             <img
-              src="/images/marlin-cay-logo.png"
+              src="/scanner/images/marlin-cay-logo.png"
               alt="Marlin Cay Logo"
               className="h-full w-full object-cover"
             />

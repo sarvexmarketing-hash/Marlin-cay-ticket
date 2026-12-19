@@ -83,7 +83,9 @@ export default function LiveEntryPage() {
     const interval = setInterval(() => loadStats(eventId), 6000);
 
     // WebSocket live push (authenticated with JWT)
-    const wsBase = API_URL.replace(/^http/, "ws");
+    const wsBase = API_URL.startsWith("http")
+      ? API_URL.replace(/^http/, "ws")
+      : `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}${API_URL}`;
     const { accessToken } = getStoredTokens();
     let ws: WebSocket | null = null;
     if (accessToken) {

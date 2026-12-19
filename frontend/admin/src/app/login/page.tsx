@@ -30,7 +30,7 @@ export default function LoginPage() {
         <div className="flex items-center gap-3">
           <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-white/20 bg-white">
             <img
-              src="/images/marlin-cay-logo.png"
+              src="/admin/images/marlin-cay-logo.png"
               alt="Marlin Cay Logo"
               className="h-full w-full object-cover"
             />
