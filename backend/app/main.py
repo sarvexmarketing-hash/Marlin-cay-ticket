@@ -5,9 +5,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from sqlalchemy import text
 
 from app.api.v1 import auth, bookings, enquiries, events, notifications, reports, scanner
 from app.core.config import get_settings
+from app.core.database import engine
 from app.core.exceptions import register_exception_handlers
 from app.core.limiter import limiter
 from app.core.logging import setup_logging
@@ -44,7 +46,22 @@ app.mount("/uploads", StaticFiles(directory=str(upload_path)), name="uploads")
 
 @app.api_route("/health", methods=["GET", "HEAD"], tags=["Health"])
 def health_check():
-    return {"status": "ok", "service": settings.APP_NAME, "env": settings.APP_ENV}
+    db_status = "connected"
+    db_error = None
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception as exc:
+        db_status = "error"
+        db_error = type(exc).__name__
+
+    return {
+        "status": "ok" if db_status == "connected" else "degraded",
+        "service": settings.APP_NAME,
+        "env": settings.APP_ENV,
+        "database": db_status,
+        **({"database_error": db_error} if db_error else {}),
+    }
 
 
 api_prefix = settings.API_V1_PREFIX
