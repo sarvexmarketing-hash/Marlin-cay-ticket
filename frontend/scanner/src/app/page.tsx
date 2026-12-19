@@ -9,6 +9,7 @@ import {
   CameraOff,
   CheckCircle2,
   History,
+  ImageUp,
   Keyboard,
   LogOut,
   QrCode,
@@ -58,7 +59,7 @@ export default function ScannerHomePage() {
   const [tab, setTab] = useState<"scan" | "history">("scan");
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [manualOpen, setManualOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(true);
   const [manualToken, setManualToken] = useState("");
   const [scanningBusy, setScanningBusy] = useState(false);
   const [resultOverlay, setResultOverlay] = useState<ScanResponse | null>(null);
@@ -255,6 +256,28 @@ export default function ScannerHomePage() {
     setManualToken("");
   };
 
+  const handleScanImageFile = async (file: File | undefined) => {
+    if (!file) return;
+    setCameraError(null);
+    try {
+      const tempScanner = new Html5Qrcode("qr-file-temp", {
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        verbose: false,
+      });
+      const decodedText = await tempScanner.scanFile(file, false);
+      tempScanner.clear();
+      await submitQrToken(decodedText);
+    } catch {
+      setResultOverlay({
+        status: "INVALID_TICKET",
+        result: "invalid",
+        message: "Could not read a valid QR code from that image file.",
+      });
+      playBeep(false);
+    }
+  };
+
   const handleLogout = async () => {
     await stopCamera();
     const { refreshToken } = getScannerAuth();
@@ -374,28 +397,45 @@ export default function ScannerHomePage() {
               )}
             </div>
 
-            {cameraActive && (
-              <button
-                type="button"
-                onClick={stopCamera}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#121620] py-3 text-xs font-semibold text-slate-200"
-              >
-                <CameraOff className="h-4 w-4" /> Pause Camera
-              </button>
-            )}
+            <div id="qr-file-temp" className="hidden" />
 
-            {/* Manual QR Token Fallback */}
+            <div className="flex gap-2">
+              {cameraActive && (
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#121620] py-3 text-xs font-semibold text-slate-200"
+                >
+                  <CameraOff className="h-4 w-4" /> Pause Camera
+                </button>
+              )}
+              <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#0D1017] py-3 text-xs font-semibold text-slate-200 hover:bg-[#151A26]">
+                <ImageUp className="h-4 w-4 text-[#D4AF37]" />
+                Scan QR Image File
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    void handleScanImageFile(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+
+            {/* Enter Unique Ticket ID or QR Token */}
             <div className="rounded-2xl border border-white/10 bg-[#0D1017] p-4">
               <button
                 type="button"
                 onClick={() => setManualOpen((v) => !v)}
-                className="flex w-full items-center justify-between text-xs font-semibold text-slate-300"
+                className="flex w-full items-center justify-between text-xs font-semibold text-slate-200"
               >
                 <span className="flex items-center gap-2">
                   <Keyboard className="h-4 w-4 text-[#D4AF37]" />
-                  Manual QR Token Fallback
+                  Enter Unique Ticket ID (TKT-...) or QR Token
                 </span>
-                <span>{manualOpen ? "Hide" : "Open"}</span>
+                <span className="text-slate-400">{manualOpen ? "Hide" : "Open"}</span>
               </button>
 
               {manualOpen && (
@@ -405,15 +445,15 @@ export default function ScannerHomePage() {
                     required
                     value={manualToken}
                     onChange={(e) => setManualToken(e.target.value)}
-                    placeholder="Ticket ID (TKT-...) or QR token (MCY1....)"
-                    className="flex-1 rounded-xl border border-white/15 bg-[#050608] px-3 py-2.5 text-xs text-white"
+                    placeholder="TKT-2026-XXXXXXXX or MCY1...."
+                    className="flex-1 rounded-xl border border-white/15 bg-[#050608] px-3 py-2.5 font-mono text-xs text-white placeholder-slate-500 focus:border-[#D4AF37] focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={scanningBusy}
-                    className="rounded-xl bg-[#D4AF37] px-4 py-2.5 text-xs font-bold text-black"
+                    className="rounded-xl bg-[#D4AF37] px-4 py-2.5 text-xs font-bold text-black disabled:opacity-60"
                   >
-                    Validate
+                    {scanningBusy ? "Checking..." : "Validate"}
                   </button>
                 </form>
               )}
