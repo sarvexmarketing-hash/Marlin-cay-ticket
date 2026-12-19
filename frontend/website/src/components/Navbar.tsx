@@ -12,7 +12,7 @@ interface NavbarProps {
 }
 
 export function Navbar({
-  eventName = "Echos of Sands 2027",
+  eventName = "Sounds of Sands 2027",
   organizerPhone = "+916304442542, +916301524134, +916304135338",
   organizerWhatsapp = "+916304442542, +916301524134, +916304135338",
 }: NavbarProps) {

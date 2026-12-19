@@ -73,8 +73,8 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
 
     event_date = date(2026, 12, 31)
     event = Event(
-        slug="echos-of-sands-2027",
-        name="Echos of Sands 2027",
+        slug="sounds-of-sands-2027",
+        name="Sounds of Sands 2027",
         subtitle="New Year's Eve Waterfront Sound, Techno & Visual Showcase",
         description=(
             "Ring in 2027 on the private shoreline of Marlin Cay. "
@@ -82,7 +82,7 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
             "installations, and VIP marina lounges under the New Year's Eve sky."
         ),
         about_content=(
-            "Echos of Sands 2027 brings together 800 guests for an unforgettable New Year's Eve "
+            "Sounds of Sands 2027 brings together 800 guests for an unforgettable New Year's Eve "
             "waterfront gathering of live electronic music, coastal gastronomy, and stage production. "
             "Designed around intimate hospitality and seamless concierge-assisted entry, every booking "
             "is personally confirmed by our desk and issued with encrypted individual QR passes."
@@ -111,7 +111,7 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
         ],
         faqs=[
             {
-                "question": "How do I book tickets for Echos of Sands 2027?",
+                "question": "How do I book tickets for Sounds of Sands 2027?",
                 "answer": (
                     "Select your preferred pass category and reach our concierge directly via Call or WhatsApp. "
                     "Once your payment is verified by our desk, your individual QR-coded PDF passes are issued "

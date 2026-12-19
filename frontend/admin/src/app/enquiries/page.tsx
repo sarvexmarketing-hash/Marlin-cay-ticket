@@ -56,7 +56,7 @@ function toWhatsAppHref(phone: string, item: PassEnquiryItem): string {
   let digits = phone.replace(/[^\d]/g, "");
   if (digits.length === 10) digits = `91${digits}`;
   const passText = item.preferred_category || "passes";
-  const msg = `Hello ${item.customer_name}, thank you for enquiring about ${item.requested_quantity} ${passText} for ${item.event_name || "Echos of Sands 2027"} at Marlin Cay. How can we assist you with your reservation?`;
+  const msg = `Hello ${item.customer_name}, thank you for enquiring about ${item.requested_quantity} ${passText} for ${item.event_name || "Sounds of Sands 2027"} at Marlin Cay. How can we assist you with your reservation?`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
 }
 
