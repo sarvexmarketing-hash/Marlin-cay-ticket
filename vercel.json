@@ -59,6 +59,18 @@
       }
     },
     {
+      "source": "/qr",
+      "destination": {
+        "service": "scanner"
+      }
+    },
+    {
+      "source": "/qr/(.*)",
+      "destination": {
+        "service": "scanner"
+      }
+    },
+    {
       "source": "/scanner",
       "destination": {
         "service": "scanner"

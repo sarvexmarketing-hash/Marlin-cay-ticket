@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "Marlin Cay Gate Scanner",
   description: "Mobile QR entry scanner for venue entry staff.",
-  manifest: "/scanner/manifest.json",
+  manifest: "/qr/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",

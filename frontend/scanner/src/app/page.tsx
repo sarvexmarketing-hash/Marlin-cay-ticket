@@ -405,7 +405,7 @@ export default function ScannerHomePage() {
                     required
                     value={manualToken}
                     onChange={(e) => setManualToken(e.target.value)}
-                    placeholder="Paste scanned QR token (MCY1....)"
+                    placeholder="Ticket ID (TKT-...) or QR token (MCY1....)"
                     className="flex-1 rounded-xl border border-white/15 bg-[#050608] px-3 py-2.5 text-xs text-white"
                   />
                   <button

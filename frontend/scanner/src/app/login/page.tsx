@@ -48,7 +48,7 @@ export default function ScannerLoginPage() {
         <div className="flex items-center gap-3">
           <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-white/20 bg-white">
             <img
-              src="/scanner/images/marlin-cay-logo.png"
+              src="/qr/images/marlin-cay-logo.png"
               alt="Marlin Cay Logo"
               className="h-full w-full object-cover"
             />
@@ -80,7 +80,7 @@ export default function ScannerLoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="gate@marlincay.example.com"
+                placeholder="admin@gmail.com"
                 className="w-full rounded-xl border border-white/15 bg-[#050608] py-3 pl-10 pr-4 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
