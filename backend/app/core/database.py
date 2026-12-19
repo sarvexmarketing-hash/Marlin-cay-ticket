@@ -1,7 +1,8 @@
 import os
-from typing import Generator
+from typing import Generator, Optional
 
 from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -11,12 +12,19 @@ settings = get_settings()
 
 
 def _normalize_database_url(url: str) -> str:
-    """Ensure SQLAlchemy uses psycopg v3 even when given postgres:// or postgresql://."""
-    if url.startswith("postgres://"):
-        return "postgresql+psycopg://" + url[len("postgres://") :]
-    if url.startswith("postgresql://"):
-        return "postgresql+psycopg://" + url[len("postgresql://") :]
-    return url
+    """Sanitize DATABASE_URL and ensure SQLAlchemy uses psycopg v3."""
+    cleaned = url.strip()
+    if cleaned.startswith("DATABASE_URL="):
+        cleaned = cleaned[len("DATABASE_URL=") :].strip()
+    if (cleaned.startswith('"') and cleaned.endswith('"')) or (
+        cleaned.startswith("'") and cleaned.endswith("'")
+    ):
+        cleaned = cleaned[1:-1].strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg://" + cleaned[len("postgres://") :]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg://" + cleaned[len("postgresql://") :]
+    return cleaned
 
 
 db_url = _normalize_database_url(settings.DATABASE_URL)
@@ -29,7 +37,8 @@ engine_kwargs: dict = {
 
 if db_url.startswith("postgresql+psycopg"):
     # Disable psycopg3 prepared statements when running through PgBouncer / Supabase pooler (:6543)
-    engine_kwargs["connect_args"] = {"prepare_threshold": None}
+    # and enforce a fast connect timeout so serverless health checks never hang past Vercel's limit.
+    engine_kwargs["connect_args"] = {"prepare_threshold": None, "connect_timeout": 5}
 
 if is_serverless:
     engine_kwargs["poolclass"] = NullPool
@@ -37,13 +46,22 @@ else:
     engine_kwargs["pool_size"] = 10
     engine_kwargs["max_overflow"] = 20
 
-engine = create_engine(db_url, **engine_kwargs)
+engine: Optional[Engine] = None
+db_init_error: Optional[str] = None
+try:
+    engine = create_engine(db_url, **engine_kwargs)
+except Exception as exc:
+    db_init_error = f"{type(exc).__name__}"
 
-SessionLocal = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine,
-    expire_on_commit=False,
+SessionLocal = (
+    sessionmaker(
+        autocommit=False,
+        autoflush=False,
+        bind=engine,
+        expire_on_commit=False,
+    )
+    if engine is not None
+    else None
 )
 
 
@@ -52,6 +70,8 @@ class Base(DeclarativeBase):
 
 
 def get_db() -> Generator[Session, None, None]:
+    if SessionLocal is None:
+        raise RuntimeError(f"Database engine failed to initialize: {db_init_error or 'unknown error'}")
     db = SessionLocal()
     try:
         yield db

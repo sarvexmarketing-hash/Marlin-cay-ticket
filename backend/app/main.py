@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 from app.api.v1 import auth, bookings, enquiries, events, notifications, reports, scanner
 from app.core.config import get_settings
-from app.core.database import engine
+from app.core.database import db_init_error, engine
 from app.core.exceptions import register_exception_handlers
 from app.core.limiter import limiter
 from app.core.logging import setup_logging
@@ -47,13 +47,16 @@ app.mount("/uploads", StaticFiles(directory=str(upload_path)), name="uploads")
 @app.api_route("/health", methods=["GET", "HEAD"], tags=["Health"])
 def health_check():
     db_status = "connected"
-    db_error = None
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-    except Exception as exc:
+    db_error = db_init_error
+    if engine is None:
         db_status = "error"
-        db_error = type(exc).__name__
+    else:
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+        except Exception as exc:
+            db_status = "error"
+            db_error = type(exc).__name__
 
     return {
         "status": "ok" if db_status == "connected" else "degraded",
