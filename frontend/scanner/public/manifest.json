@@ -1,0 +1,17 @@
+{
+  "name": "Marlin Cay Gate Scanner",
+  "short_name": "CayScanner",
+  "description": "High-speed QR ticket validation and gate check-in app for entry staff.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050608",
+  "theme_color": "#050608",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

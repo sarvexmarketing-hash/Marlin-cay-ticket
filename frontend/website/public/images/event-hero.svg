@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" fill="none">
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0.34"/>
+      <stop offset="35%" stop-color="#2D1B4E" stop-opacity="0.48"/>
+      <stop offset="70%" stop-color="#0D1829" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#050507" stop-opacity="1"/>
+    </radialGradient>
+    <linearGradient id="beamL" x1="0.5" y1="0" x2="0.1" y2="1">
+      <stop offset="0%" stop-color="#F0D57A" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#050507" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beamC" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#FFE89E" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#050507" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="goldLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#F0D57A" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#050507"/>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <!-- Stage light rays -->
+  <polygon points="960,120 460,820 1460,820" fill="url(#beamC)"/>
+  <polygon points="960,120 120,820 680,820" fill="url(#beamL)" opacity="0.55"/>
+  <polygon points="960,120 1240,820 1800,820" fill="url(#beamL)" opacity="0.55"/>
+  <!-- Celestial mandala & arches -->
+  <circle cx="960" cy="430" r="290" stroke="#D4AF37" stroke-opacity="0.22" stroke-width="1.5"/>
+  <circle cx="960" cy="430" r="220" stroke="#F0D57A" stroke-opacity="0.32" stroke-width="1.5" stroke-dasharray="8 8"/>
+  <circle cx="960" cy="430" r="145" stroke="#D4AF37" stroke-opacity="0.5" stroke-width="2"/>
+  <path d="M520 790 Q960 220 1400 790" stroke="#D4AF37" stroke-opacity="0.35" stroke-width="2" fill="none"/>
+  <path d="M640 790 Q960 340 1280 790" stroke="#F0D57A" stroke-opacity="0.25" stroke-width="1.5" fill="none"/>
+  <!-- Waterfront horizon & stage silhouette -->
+  <rect x="0" y="790" width="1920" height="290" fill="#06070B"/>
+  <rect x="0" y="789" width="1920" height="2" fill="url(#goldLine)"/>
+  <rect x="660" y="710" width="600" height="80" rx="4" fill="#0C0D12" stroke="#D4AF37" stroke-opacity="0.4"/>
+  <polygon points="960,640 870,710 1050,710" fill="#13151E" stroke="#D4AF37" stroke-opacity="0.55"/>
+  <!-- Ambient stars/sparks -->
+  <g fill="#F0D57A">
+    <circle cx="320" cy="210" r="2" opacity="0.7"/>
+    <circle cx="480" cy="140" r="1.5" opacity="0.5"/>
+    <circle cx="670" cy="190" r="2" opacity="0.6"/>
+    <circle cx="1260" cy="160" r="2" opacity="0.65"/>
+    <circle cx="1480" cy="230" r="1.5" opacity="0.5"/>
+    <circle cx="1630" cy="175" r="2.2" opacity="0.7"/>
+    <circle cx="960" cy="130" r="4" opacity="0.9"/>
+  </g>
+</svg>

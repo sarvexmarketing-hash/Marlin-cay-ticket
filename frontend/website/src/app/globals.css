@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  scroll-behavior: smooth;
+  background-color: #040406;
+  color: #E5E7EB;
+}
+
+body {
+  background-color: #040406;
+  color: #E5E7EB;
+  overflow-x: hidden;
+}
+
+::selection {
+  background-color: rgba(203, 213, 225, 0.28);
+  color: #ffffff;
+}
+
+@keyframes slowPulse {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.65;
+    transform: scale(1.06);
+  }
+}
+
+.animate-ethereal {
+  animation: slowPulse 8s ease-in-out infinite;
+}
