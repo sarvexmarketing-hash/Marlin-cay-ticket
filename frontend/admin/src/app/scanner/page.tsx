@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { Html5Qrcode } from "html5-qrcode";
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import {
   AlertTriangle,
   Camera,
@@ -110,8 +110,10 @@ export default function AdminScannerPage() {
 
   const qrRef = useRef<Html5Qrcode | null>(null);
   const lastTokenRef = useRef<{ token: string; ts: number }>({ token: "", ts: 0 });
+  const busyRef = useRef(false);
   const eventIdRef = useRef(eventId);
   const gateNameRef = useRef(gateName);
+  const ticketSearchRef = useRef(ticketSearch);
 
   useEffect(() => {
     eventIdRef.current = eventId;
@@ -120,6 +122,10 @@ export default function AdminScannerPage() {
   useEffect(() => {
     gateNameRef.current = gateName;
   }, [gateName]);
+
+  useEffect(() => {
+    ticketSearchRef.current = ticketSearch;
+  }, [ticketSearch]);
 
   const loadData = useCallback(async (evId: string, searchQuery = "") => {
     if (!evId) return;
@@ -153,20 +159,45 @@ export default function AdminScannerPage() {
     loadData(eventId, ticketSearch);
   }, [eventId, ticketSearch, loadData]);
 
+  const playTone = (ok: boolean) => {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = ok ? "sine" : "sawtooth";
+      osc.frequency.setValueAtTime(ok ? 920 : 220, ctx.currentTime);
+      gain.gain.setValueAtTime(0.14, ctx.currentTime);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + (ok ? 0.12 : 0.28));
+    } catch {
+      // ignore audio restrictions
+    }
+  };
+
   const submitQrToken = useCallback(
     async (rawToken: string) => {
       const trimmed = rawToken.trim();
-      if (!trimmed || !eventIdRef.current) return;
+      if (!trimmed || !eventIdRef.current || busyRef.current) return;
 
       const now = Date.now();
       if (
         lastTokenRef.current.token === trimmed &&
-        now - lastTokenRef.current.ts < 3000
+        now - lastTokenRef.current.ts < 2000
       ) {
         return;
       }
       lastTokenRef.current = { token: trimmed, ts: now };
+      busyRef.current = true;
       setBusy(true);
+      if (typeof navigator !== "undefined" && navigator.vibrate) {
+        navigator.vibrate(35);
+      }
 
       try {
         const res = await apiFetch<ScanResponse>("/scanner/check-in", {
@@ -178,7 +209,9 @@ export default function AdminScannerPage() {
           }),
         });
         setLastResult(res);
-        await loadData(eventIdRef.current, ticketSearch);
+        playTone(res.status === "VALID_TICKET");
+        // Refresh counters & ticket table in background so verdict shows immediately
+        void loadData(eventIdRef.current, ticketSearchRef.current);
       } catch (err) {
         setLastResult({
           status: "INVALID_TICKET",
@@ -189,11 +222,13 @@ export default function AdminScannerPage() {
           booking_items: [],
           booking_tickets: [],
         });
+        playTone(false);
       } finally {
+        busyRef.current = false;
         setBusy(false);
       }
     },
-    [loadData, ticketSearch]
+    [loadData]
   );
 
   const stopCamera = useCallback(async () => {
@@ -225,13 +260,32 @@ export default function AdminScannerPage() {
     }
     await stopCamera();
     try {
-      const instance = new Html5Qrcode("admin-qr-reader");
+      const instance = new Html5Qrcode("admin-qr-reader", {
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        verbose: false,
+      });
       qrRef.current = instance;
       await instance.start(
         { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 },
+        {
+          fps: 25,
+          disableFlip: false,
+          qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
+            const edge = Math.max(
+              200,
+              Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.78)
+            );
+            return { width: edge, height: edge };
+          },
+          videoConstraints: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+        },
         (decodedText) => {
-          if (!busy) submitQrToken(decodedText);
+          void submitQrToken(decodedText);
         },
         () => {}
       );
@@ -244,7 +298,7 @@ export default function AdminScannerPage() {
           : "Camera permission denied."
       );
     }
-  }, [busy, stopCamera, submitQrToken]);
+  }, [stopCamera, submitQrToken]);
 
   useEffect(() => {
     return () => {
@@ -262,7 +316,11 @@ export default function AdminScannerPage() {
     if (!file) return;
     setCameraError(null);
     try {
-      const tempScanner = new Html5Qrcode("admin-qr-file-temp");
+      const tempScanner = new Html5Qrcode("admin-qr-file-temp", {
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        verbose: false,
+      });
       const decodedText = await tempScanner.scanFile(file, false);
       tempScanner.clear();
       await submitQrToken(decodedText);
@@ -360,6 +418,11 @@ export default function AdminScannerPage() {
           <div className="space-y-4 lg:col-span-5">
             <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-black dark:border-white/10">
               <div id="admin-qr-reader" className="min-h-[300px] w-full" />
+              {cameraActive && busy && (
+                <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-xl border border-emerald-400/50 bg-emerald-950/90 px-3 py-2 text-center text-xs font-bold text-emerald-200 shadow-lg">
+                  QR Grabbed — Verifying Pass...
+                </div>
+              )}
               {!cameraActive && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0D1017]/95 p-6 text-center text-white">
                   <QrCode className="h-12 w-12 text-brand-500" />

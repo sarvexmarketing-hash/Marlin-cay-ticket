@@ -3,12 +3,12 @@ from typing import Dict, Optional
 import uuid
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.security import hash_token
 from app.models.auth import User
 from app.models.operations import CheckIn, Scanner
-from app.models.ticket import Booking, BookingItem, Ticket, TicketCategory
+from app.models.ticket import Booking, BookingItem, Ticket
 from app.schemas.scanner import (
     ScanBookedItemSummary,
     ScanRequest,
@@ -21,18 +21,13 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _build_booking_context(db: Session, booking: Optional[Booking]) -> Dict[str, object]:
+def _build_booking_context(
+    booking: Optional[Booking],
+    *,
+    newly_checked_in_ticket_id: Optional[uuid.UUID] = None,
+    checked_in_at: Optional[datetime] = None,
+) -> Dict[str, object]:
     if not booking:
-        return {}
-    loaded = db.scalar(
-        select(Booking)
-        .options(
-            selectinload(Booking.items).selectinload(BookingItem.category),
-            selectinload(Booking.tickets).selectinload(Ticket.category),
-        )
-        .where(Booking.id == booking.id)
-    )
-    if not loaded:
         return {}
 
     items_summary = [
@@ -40,27 +35,34 @@ def _build_booking_context(db: Session, booking: Optional[Booking]) -> Dict[str,
             category_name=item.category.name if item.category else "Pass",
             quantity=item.quantity,
         )
-        for item in loaded.items
+        for item in booking.items
     ]
-    sibling_tickets = [
-        ScanSiblingTicketSummary(
-            ticket_code=t.ticket_code,
-            category_name=t.category.name if t.category else "Pass",
-            attendee_name=t.attendee_name,
-            status=t.status,
-            checked_in_at=t.checked_in_at,
+    sibling_tickets = []
+    checked_in_count = 0
+    for t in booking.tickets:
+        is_newly_used = newly_checked_in_ticket_id is not None and t.id == newly_checked_in_ticket_id
+        t_status = "used" if is_newly_used else t.status
+        t_checked_in_at = checked_in_at if is_newly_used else t.checked_in_at
+        if t_status == "used":
+            checked_in_count += 1
+        sibling_tickets.append(
+            ScanSiblingTicketSummary(
+                ticket_code=t.ticket_code,
+                category_name=t.category.name if t.category else "Pass",
+                attendee_name=t.attendee_name,
+                status=t_status,
+                checked_in_at=t_checked_in_at,
+            )
         )
-        for t in loaded.tickets
-    ]
-    checked_in_count = sum(1 for t in loaded.tickets if t.status == "used")
+
     return {
-        "customer_name": loaded.customer_name,
-        "customer_phone": loaded.customer_phone,
-        "payment_status": loaded.payment_status,
-        "is_complimentary": loaded.is_complimentary,
-        "final_amount": loaded.final_amount,
-        "paid_amount": loaded.paid_amount,
-        "booking_total_tickets": len(loaded.tickets),
+        "customer_name": booking.customer_name,
+        "customer_phone": booking.customer_phone,
+        "payment_status": booking.payment_status,
+        "is_complimentary": booking.is_complimentary,
+        "final_amount": booking.final_amount,
+        "paid_amount": booking.paid_amount,
+        "booking_total_tickets": len(booking.tickets),
         "booking_checked_in_count": checked_in_count,
         "booking_items": items_summary,
         "booking_tickets": sibling_tickets,
@@ -76,8 +78,8 @@ def process_qr_scan(
 ) -> ScanResponse:
     """
     Validate and atomically check in a QR ticket.
-    Only the backend authorizes entry; atomic conditional UPDATE guarantees
-    two concurrent scanners cannot admit the same ticket simultaneously.
+    Eager-loads ticket, category, and booking context in one query to minimize
+    round-trip latency while preserving strict atomic duplicate-entry protection.
     """
     now = _utcnow()
     raw_token = payload.qr_token.strip()
@@ -89,13 +91,22 @@ def process_qr_scan(
         if scanner:
             scanner.last_active_at = now
 
+    ticket_stmt = select(Ticket).options(
+        joinedload(Ticket.category),
+        joinedload(Ticket.booking)
+        .selectinload(Booking.items)
+        .selectinload(BookingItem.category),
+        joinedload(Ticket.booking)
+        .selectinload(Booking.tickets)
+        .selectinload(Ticket.category),
+    )
     if raw_token.upper().startswith("TKT-"):
-        ticket = db.scalar(
-            select(Ticket).where(Ticket.ticket_code == raw_token.upper())
-        )
+        ticket_stmt = ticket_stmt.where(Ticket.ticket_code == raw_token.upper())
     else:
         token_hash = hash_token(raw_token)
-        ticket = db.scalar(select(Ticket).where(Ticket.token_hash == token_hash))
+        ticket_stmt = ticket_stmt.where(Ticket.token_hash == token_hash)
+
+    ticket = db.scalar(ticket_stmt)
     if not ticket:
         checkin = CheckIn(
             ticket_id=None,
@@ -116,8 +127,8 @@ def process_qr_scan(
             message="INVALID OR UNRECOGNIZED TICKET",
         )
 
-    booking = db.get(Booking, ticket.booking_id)
-    category = db.get(TicketCategory, ticket.category_id)
+    booking = ticket.booking
+    category = ticket.category
     cat_name = category.name if category else "Pass"
     booking_ref = booking.booking_reference if booking else None
 
@@ -144,7 +155,7 @@ def process_qr_scan(
             booking_reference=booking_ref,
             attendee_name=ticket.attendee_name,
             ticket_category=cat_name,
-            **_build_booking_context(db, booking),
+            **_build_booking_context(booking),
         )
 
     if ticket.status in ("cancelled", "refunded", "invalid"):
@@ -170,7 +181,7 @@ def process_qr_scan(
             booking_reference=booking_ref,
             attendee_name=ticket.attendee_name,
             ticket_category=cat_name,
-            **_build_booking_context(db, booking),
+            **_build_booking_context(booking),
         )
 
     if not commit_checkin:
@@ -187,7 +198,7 @@ def process_qr_scan(
                 ticket_category=cat_name,
                 previous_checkin_timestamp=ticket.checked_in_at,
                 previous_operator_name=prev_op.full_name if prev_op else None,
-                **_build_booking_context(db, booking),
+                **_build_booking_context(booking),
             )
         return ScanResponse(
             status="VALID_TICKET",
@@ -198,7 +209,7 @@ def process_qr_scan(
             booking_reference=booking_ref,
             attendee_name=ticket.attendee_name,
             ticket_category=cat_name,
-            **_build_booking_context(db, booking),
+            **_build_booking_context(booking),
         )
 
     # Atomic conditional update prevents concurrent duplicate entry
@@ -228,7 +239,6 @@ def process_qr_scan(
         )
         db.add(checkin)
         db.flush()
-        db.expire_all()
         return ScanResponse(
             status="VALID_TICKET",
             result="valid",
@@ -239,7 +249,11 @@ def process_qr_scan(
             attendee_name=ticket.attendee_name,
             ticket_category=cat_name,
             entry_timestamp=now,
-            **_build_booking_context(db, booking),
+            **_build_booking_context(
+                booking,
+                newly_checked_in_ticket_id=ticket.id,
+                checked_in_at=now,
+            ),
         )
 
     # Row was already updated by an earlier scan or concurrent transaction
@@ -274,5 +288,5 @@ def process_qr_scan(
         ticket_category=cat_name,
         previous_checkin_timestamp=fresh_ticket.checked_in_at if fresh_ticket else None,
         previous_operator_name=prev_op.full_name if prev_op else None,
-        **_build_booking_context(db, booking),
+        **_build_booking_context(booking),
     )

@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Html5Qrcode } from "html5-qrcode";
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import {
   AlertTriangle,
   Camera,
@@ -65,6 +65,8 @@ export default function ScannerHomePage() {
 
   const qrRef = useRef<Html5Qrcode | null>(null);
   const lastScannedRef = useRef<{ token: string; ts: number }>({ token: "", ts: 0 });
+  const busyRef = useRef(false);
+  const overlayOpenRef = useRef(false);
   const eventIdRef = useRef(eventId);
   const gateNameRef = useRef(gateName);
 
@@ -75,6 +77,10 @@ export default function ScannerHomePage() {
   useEffect(() => {
     gateNameRef.current = gateName;
   }, [gateName]);
+
+  useEffect(() => {
+    overlayOpenRef.current = resultOverlay !== null;
+  }, [resultOverlay]);
 
   const loadStats = useCallback(async (evId: string) => {
     if (!evId) return;
@@ -115,17 +121,21 @@ export default function ScannerHomePage() {
   const submitQrToken = useCallback(
     async (rawToken: string) => {
       const trimmed = rawToken.trim();
-      if (!trimmed || !eventIdRef.current) return;
+      if (!trimmed || !eventIdRef.current || busyRef.current || overlayOpenRef.current) return;
 
       const now = Date.now();
       if (
         lastScannedRef.current.token === trimmed &&
-        now - lastScannedRef.current.ts < 3500
+        now - lastScannedRef.current.ts < 1800
       ) {
         return;
       }
       lastScannedRef.current = { token: trimmed, ts: now };
+      busyRef.current = true;
       setScanningBusy(true);
+      if (typeof navigator !== "undefined" && navigator.vibrate) {
+        navigator.vibrate(35);
+      }
 
       try {
         const res = await scannerFetch<ScanResponse>("/scanner/check-in", {
@@ -142,7 +152,8 @@ export default function ScannerHomePage() {
         if (typeof navigator !== "undefined" && navigator.vibrate) {
           navigator.vibrate(isOk ? [80] : [120, 60, 120]);
         }
-        await loadStats(eventIdRef.current);
+        // Refresh stats in background without delaying the instant verdict overlay
+        void loadStats(eventIdRef.current);
       } catch (err) {
         setResultOverlay({
           status: "INVALID_TICKET",
@@ -152,6 +163,7 @@ export default function ScannerHomePage() {
         });
         playBeep(false);
       } finally {
+        busyRef.current = false;
         setScanningBusy(false);
       }
     },
@@ -189,19 +201,32 @@ export default function ScannerHomePage() {
     }
     await stopCamera();
     try {
-      const instance = new Html5Qrcode("qr-reader-region");
+      const instance = new Html5Qrcode("qr-reader-region", {
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        verbose: false,
+      });
       qrRef.current = instance;
       await instance.start(
         { facingMode: "environment" },
         {
-          fps: 10,
-          qrbox: { width: 250, height: 250 },
-          aspectRatio: 1.0,
+          fps: 25,
+          disableFlip: false,
+          qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
+            const edge = Math.max(
+              200,
+              Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.78)
+            );
+            return { width: edge, height: edge };
+          },
+          videoConstraints: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
         },
         (decodedText) => {
-          if (!scanningBusy) {
-            submitQrToken(decodedText);
-          }
+          void submitQrToken(decodedText);
         },
         () => {
           // ignore per-frame decode misses
@@ -216,7 +241,7 @@ export default function ScannerHomePage() {
           : "Camera permission denied or unavailable on this device."
       );
     }
-  }, [scanningBusy, stopCamera, submitQrToken]);
+  }, [stopCamera, submitQrToken]);
 
   useEffect(() => {
     return () => {
@@ -317,6 +342,11 @@ export default function ScannerHomePage() {
             {/* Scanner Viewport */}
             <div className="relative overflow-hidden rounded-3xl border-2 border-white/15 bg-black">
               <div id="qr-reader-region" className="min-h-[300px] w-full" />
+              {cameraActive && scanningBusy && !resultOverlay && (
+                <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-xl border border-emerald-400/50 bg-emerald-950/90 px-3 py-2 text-center text-xs font-bold text-emerald-200 shadow-lg">
+                  QR Grabbed — Checking Ticket...
+                </div>
+              )}
 
               {!cameraActive && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0B0E14]/95 p-6 text-center">

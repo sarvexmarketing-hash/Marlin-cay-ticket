@@ -4,12 +4,13 @@ import uuid
 import jwt
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import get_db
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.security import decode_access_token
-from app.models.auth import User
+from app.models.auth import Role, User
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -37,7 +38,11 @@ def get_current_user(
     except ValueError:
         raise UnauthorizedError("Malformed user identifier")
 
-    user = db.get(User, user_id)
+    user = db.scalar(
+        select(User)
+        .options(selectinload(User.role).selectinload(Role.permissions))
+        .where(User.id == user_id)
+    )
     if not user or user.deleted_at is not None or not user.is_active:
         raise UnauthorizedError("Account is inactive or unavailable")
 
