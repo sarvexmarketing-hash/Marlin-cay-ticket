@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   CheckCircle2,
   Download,
@@ -118,8 +119,11 @@ export default function ManualBookingsPage() {
   const [linkedEnquiryId, setLinkedEnquiryId] = useState<string | null>(null);
 
   // Modals
+  const [mounted, setMounted] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [detail, setDetail] = useState<BookingDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [loadingQrId, setLoadingQrId] = useState<string | null>(null);
   const [bookingLogs, setBookingLogs] = useState<BookingNotification[]>([]);
   const [detailFeedback, setDetailFeedback] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
   const [qrPreview, setQrPreview] = useState<{ code: string; url: string } | null>(null);
@@ -211,6 +215,10 @@ export default function ManualBookingsPage() {
   }, [loadData]);
 
   useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       if (params.get("new") === "1") {
@@ -275,14 +283,47 @@ export default function ManualBookingsPage() {
     }
   }, []);
 
-  const openDetail = async (id: string) => {
+  const openDetail = async (id: string, summary?: BookingSummary) => {
+    setDetailFeedback(null);
+    setDetailLoading(true);
+    if (summary) {
+      setDetail({
+        ...summary,
+        tickets: [],
+        payments: [],
+      });
+    }
     try {
-      setDetailFeedback(null);
-      const d = await apiFetch<BookingDetail>(`/bookings/${id}`);
+      const [d] = await Promise.all([
+        apiFetch<BookingDetail>(`/bookings/${id}`),
+        loadBookingLogs(id),
+      ]);
       setDetail(d);
-      await loadBookingLogs(id);
     } catch (err) {
-      setFeedback({ type: "err", msg: err instanceof Error ? err.message : "Unable to load booking" });
+      const msg = err instanceof Error ? err.message : "Unable to load booking";
+      setFeedback({ type: "err", msg });
+      setDetailFeedback({ type: "err", msg });
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleViewQr = async (ticket: TicketItem) => {
+    setLoadingQrId(ticket.id);
+    setDetailFeedback(null);
+    try {
+      const url = await fetchProtectedImageUrl(`/tickets/${ticket.id}/qr`);
+      setQrPreview((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return { code: ticket.ticket_code, url };
+      });
+    } catch (err) {
+      setDetailFeedback({
+        type: "err",
+        msg: err instanceof Error ? err.message : "Unable to load QR image",
+      });
+    } finally {
+      setLoadingQrId(null);
     }
   };
 
@@ -677,7 +718,7 @@ export default function ManualBookingsPage() {
                       <td className="py-3.5 text-right">
                         <button
                           type="button"
-                          onClick={() => openDetail(b.id)}
+                          onClick={() => openDetail(b.id, b)}
                           className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/5"
                         >
                           View &amp; Tickets
@@ -942,9 +983,15 @@ export default function ManualBookingsPage() {
       )}
 
       {/* Booking Detail Drawer / Modal */}
-      {detail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-white/10 bg-white p-6 dark:bg-[#121620]">
+      {mounted && detail && createPortal(
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => setDetail(null)}
+        >
+          <div
+            className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-white/10 bg-white p-6 text-slate-900 shadow-2xl dark:bg-[#121620] dark:text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4 dark:border-white/10">
               <div>
                 <div className="flex items-center gap-3">
@@ -1182,7 +1229,12 @@ export default function ManualBookingsPage() {
             {/* Individual Tickets Table */}
             <div className="mt-6">
               <h4 className="text-sm font-bold">Individual QR Tickets</h4>
-              {detail.tickets.length === 0 ? (
+              {detailLoading ? (
+                <div className="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 p-6 text-xs text-slate-500 dark:border-white/10">
+                  <RefreshCw className="h-4 w-4 animate-spin text-brand-500" />
+                  Loading generated QR tickets...
+                </div>
+              ) : detail.tickets.length === 0 ? (
                 <p className="mt-2 text-xs text-slate-500">
                   Tickets will be generated once this booking is confirmed.
                 </p>
@@ -1213,14 +1265,13 @@ export default function ManualBookingsPage() {
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={async () => {
-                                  const url = await fetchProtectedImageUrl(`/tickets/${t.id}/qr`);
-                                  setQrPreview({ code: t.ticket_code, url });
-                                }}
-                                className="rounded border border-white/10 p-1.5 hover:bg-white/5"
-                                title="Preview QR"
+                                disabled={loadingQrId === t.id}
+                                onClick={() => handleViewQr(t)}
+                                className="inline-flex items-center gap-1 rounded border border-white/15 px-2 py-1 text-[11px] font-semibold hover:bg-white/10 disabled:opacity-50"
+                                title="View QR Code"
                               >
                                 <Eye className="h-3.5 w-3.5" />
+                                {loadingQrId === t.id ? "Loading..." : "View QR"}
                               </button>
                               <button
                                 type="button"
@@ -1384,7 +1435,8 @@ export default function ManualBookingsPage() {
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Custom Email / WhatsApp Delivery Modal */}
@@ -1496,26 +1548,36 @@ export default function ManualBookingsPage() {
       )}
 
       {/* QR Preview Modal */}
-      {qrPreview && (
+      {mounted && qrPreview && createPortal(
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
-          onClick={() => setQrPreview(null)}
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (qrPreview.url) URL.revokeObjectURL(qrPreview.url);
+            setQrPreview(null);
+          }}
         >
           <div
-            className="rounded-2xl bg-white p-6 text-center text-slate-900"
+            className="w-full max-w-xs rounded-2xl bg-white p-6 text-center text-slate-900 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <p className="font-mono text-sm font-bold">{qrPreview.code}</p>
-            <img src={qrPreview.url} alt={qrPreview.code} className="mx-auto mt-3 h-56 w-56" />
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">
+              Admission QR Pass
+            </p>
+            <p className="mt-1 font-mono text-sm font-bold">{qrPreview.code}</p>
+            <img src={qrPreview.url} alt={qrPreview.code} className="mx-auto mt-3 h-56 w-56 rounded-lg border border-slate-200 p-2" />
             <button
               type="button"
-              onClick={() => setQrPreview(null)}
-              className="mt-4 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+              onClick={() => {
+                if (qrPreview.url) URL.revokeObjectURL(qrPreview.url);
+                setQrPreview(null);
+              }}
+              className="mt-4 w-full rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
             >
               Close
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Edit Customer Info Modal */}
