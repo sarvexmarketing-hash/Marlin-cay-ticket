@@ -1,23 +1,30 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import {
   AlertTriangle,
   Camera,
   CameraOff,
   CheckCircle2,
+  Flashlight,
   ImageUp,
   Keyboard,
   QrCode,
   RefreshCw,
   Search,
+  SwitchCamera,
   Ticket,
   User,
   XCircle,
 } from "lucide-react";
 import { AdminShell } from "@/components/AdminShell";
 import { apiFetch, formatCurrency } from "@/lib/api";
+import {
+  CameraDeviceInfo,
+  QrStreamController,
+  decodeQrFromFile,
+  startQrCameraStream,
+} from "@/lib/qrDecode";
 
 interface EventLite {
   id: string;
@@ -103,12 +110,18 @@ export default function AdminScannerPage() {
   const [ticketSearch, setTicketSearch] = useState("");
 
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameras, setCameras] = useState<CameraDeviceInfo[]>([]);
+  const [activeCameraId, setActiveCameraId] = useState<string | undefined>(undefined);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
   const [manualToken, setManualToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [lastResult, setLastResult] = useState<ScanResponse | null>(null);
 
-  const qrRef = useRef<Html5Qrcode | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamCtrlRef = useRef<QrStreamController | null>(null);
   const lastTokenRef = useRef<{ token: string; ts: number }>({ token: "", ts: 0 });
   const busyRef = useRef(false);
   const eventIdRef = useRef(eventId);
@@ -181,16 +194,46 @@ export default function AdminScannerPage() {
   };
 
   const submitQrToken = useCallback(
-    async (rawToken: string) => {
+    async (rawToken: string, options?: { manual?: boolean }): Promise<boolean> => {
       const trimmed = rawToken.trim();
-      if (!trimmed || !eventIdRef.current || busyRef.current) return;
+      const isManual = options?.manual === true;
+      if (!trimmed || busyRef.current) return false;
+
+      let activeEventId = eventIdRef.current;
+      if (!activeEventId) {
+        try {
+          const evs = await apiFetch<EventLite[]>("/scanner/events");
+          setEvents(evs);
+          if (evs.length > 0) {
+            activeEventId = evs[0].id;
+            eventIdRef.current = activeEventId;
+            setEventId(activeEventId);
+          }
+        } catch {
+          // handled below
+        }
+      }
+      if (!activeEventId) {
+        setLastResult({
+          status: "INVALID_TICKET",
+          result: "error",
+          message: "No active published event loaded.",
+          booking_total_tickets: 0,
+          booking_checked_in_count: 0,
+          booking_items: [],
+          booking_tickets: [],
+        });
+        playTone(false);
+        return false;
+      }
 
       const now = Date.now();
       if (
+        !isManual &&
         lastTokenRef.current.token === trimmed &&
         now - lastTokenRef.current.ts < 2000
       ) {
-        return;
+        return false;
       }
       lastTokenRef.current = { token: trimmed, ts: now };
       busyRef.current = true;
@@ -204,14 +247,14 @@ export default function AdminScannerPage() {
           method: "POST",
           body: JSON.stringify({
             qr_token: trimmed,
-            event_id: eventIdRef.current,
+            event_id: activeEventId,
             gate_name: gateNameRef.current,
           }),
         });
         setLastResult(res);
         playTone(res.status === "VALID_TICKET");
-        // Refresh counters & ticket table in background so verdict shows immediately
-        void loadData(eventIdRef.current, ticketSearchRef.current);
+        void loadData(activeEventId, ticketSearchRef.current);
+        return true;
       } catch (err) {
         setLastResult({
           status: "INVALID_TICKET",
@@ -223,6 +266,7 @@ export default function AdminScannerPage() {
           booking_tickets: [],
         });
         playTone(false);
+        return true;
       } finally {
         busyRef.current = false;
         setBusy(false);
@@ -232,98 +276,112 @@ export default function AdminScannerPage() {
   );
 
   const stopCamera = useCallback(async () => {
-    if (qrRef.current) {
-      try {
-        if (qrRef.current.isScanning) {
-          await qrRef.current.stop();
-        }
-        qrRef.current.clear();
-      } catch {
-        // ignore cleanup error
-      }
-      qrRef.current = null;
+    if (streamCtrlRef.current) {
+      streamCtrlRef.current.stop();
+      streamCtrlRef.current = null;
     }
+    setTorchOn(false);
+    setTorchSupported(false);
     setCameraActive(false);
+    setCameraStarting(false);
   }, []);
 
-  const startCamera = useCallback(async () => {
-    setCameraError(null);
-    if (typeof window !== "undefined" && !window.isSecureContext) {
-      setCameraError(
-        "HTTPS Required: Browsers require HTTPS or localhost for camera access."
-      );
-      return;
-    }
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setCameraError("Camera API unavailable in this browser. Use Manual QR Token input below.");
-      return;
-    }
-    await stopCamera();
-    try {
-      const instance = new Html5Qrcode("admin-qr-reader", {
-        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-        verbose: false,
-      });
-      qrRef.current = instance;
-      await instance.start(
-        { facingMode: "environment" },
-        {
-          fps: 25,
-          disableFlip: false,
-          qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
-            const edge = Math.max(
-              200,
-              Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.78)
-            );
-            return { width: edge, height: edge };
+  const startCamera = useCallback(
+    async (preferredDeviceId?: string) => {
+      setCameraError(null);
+      setCameraStarting(true);
+      await stopCamera();
+      const videoEl = videoRef.current;
+      if (!videoEl) {
+        setCameraStarting(false);
+        setCameraError("Camera preview container not mounted.");
+        return;
+      }
+      try {
+        const ctrl = await startQrCameraStream(videoEl, {
+          deviceId: preferredDeviceId,
+          shouldScan: () => !busyRef.current,
+          onDecode: (decodedText) => {
+            void submitQrToken(decodedText);
           },
-          videoConstraints: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+          onError: (msg) => {
+            setCameraError(msg);
           },
-        },
-        (decodedText) => {
-          void submitQrToken(decodedText);
-        },
-        () => {}
-      );
-      setCameraActive(true);
-    } catch (err) {
-      setCameraActive(false);
-      setCameraError(
-        err instanceof Error
-          ? `Camera access unavailable: ${err.message}`
-          : "Camera permission denied."
-      );
+          onCamerasDetected: (detected, activeId) => {
+            setCameras(detected);
+            if (activeId) setActiveCameraId(activeId);
+          },
+          onTorchSupport: (supported) => {
+            setTorchSupported(supported);
+          },
+        });
+        streamCtrlRef.current = ctrl;
+        setCameraActive(true);
+      } catch (err) {
+        setCameraActive(false);
+        setCameraError(
+          err instanceof Error
+            ? `Camera access unavailable: ${err.message}`
+            : "Camera permission denied."
+        );
+      } finally {
+        setCameraStarting(false);
+      }
+    },
+    [stopCamera, submitQrToken]
+  );
+
+  const handleSwitchCamera = async () => {
+    if (cameras.length < 2) return;
+    const currentIdx = cameras.findIndex((c) => c.deviceId === activeCameraId);
+    const nextCam = cameras[(currentIdx + 1) % cameras.length];
+    if (nextCam) {
+      setActiveCameraId(nextCam.deviceId);
+      await startCamera(nextCam.deviceId);
     }
-  }, [stopCamera, submitQrToken]);
+  };
+
+  const handleToggleTorch = async () => {
+    if (!streamCtrlRef.current) return;
+    const next = !torchOn;
+    const ok = await streamCtrlRef.current.setTorch(next);
+    if (ok) setTorchOn(next);
+  };
 
   useEffect(() => {
     return () => {
-      stopCamera();
+      void stopCamera();
     };
   }, [stopCamera]);
 
   const handleManualSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    await submitQrToken(manualToken);
-    setManualToken("");
+    const submitted = await submitQrToken(manualToken, { manual: true });
+    if (submitted) {
+      setManualToken("");
+    }
   };
 
   const handleScanImageFile = async (file: File | undefined) => {
     if (!file) return;
     setCameraError(null);
+    setBusy(true);
     try {
-      const tempScanner = new Html5Qrcode("admin-qr-file-temp", {
-        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-        verbose: false,
-      });
-      const decodedText = await tempScanner.scanFile(file, false);
-      tempScanner.clear();
-      await submitQrToken(decodedText);
+      const decodedText = await decodeQrFromFile(file);
+      if (!decodedText) {
+        setLastResult({
+          status: "INVALID_TICKET",
+          result: "invalid",
+          message: "Could not read a valid QR code from that image file.",
+          booking_total_tickets: 0,
+          booking_checked_in_count: 0,
+          booking_items: [],
+          booking_tickets: [],
+        });
+        playTone(false);
+        return;
+      }
+      await submitQrToken(decodedText, { manual: true });
     } catch {
       setLastResult({
         status: "INVALID_TICKET",
@@ -334,6 +392,9 @@ export default function AdminScannerPage() {
         booking_items: [],
         booking_tickets: [],
       });
+      playTone(false);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -417,7 +478,23 @@ export default function AdminScannerPage() {
           {/* Left: Camera & Manual Scanner */}
           <div className="space-y-4 lg:col-span-5">
             <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-black dark:border-white/10">
-              <div id="admin-qr-reader" className="min-h-[300px] w-full" />
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                autoPlay
+                className="h-[300px] w-full bg-black object-cover"
+              />
+              {cameraActive && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="relative h-48 w-48">
+                    <span className="absolute left-0 top-0 h-7 w-7 rounded-tl-xl border-l-4 border-t-4 border-brand-500" />
+                    <span className="absolute right-0 top-0 h-7 w-7 rounded-tr-xl border-r-4 border-t-4 border-brand-500" />
+                    <span className="absolute bottom-0 left-0 h-7 w-7 rounded-bl-xl border-b-4 border-l-4 border-brand-500" />
+                    <span className="absolute bottom-0 right-0 h-7 w-7 rounded-br-xl border-b-4 border-r-4 border-brand-500" />
+                  </div>
+                </div>
+              )}
               {cameraActive && busy && (
                 <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-xl border border-emerald-400/50 bg-emerald-950/90 px-3 py-2 text-center text-xs font-bold text-emerald-200 shadow-lg">
                   QR Grabbed — Verifying Pass...
@@ -437,24 +514,47 @@ export default function AdminScannerPage() {
                   )}
                   <button
                     type="button"
-                    onClick={startCamera}
-                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand-500 px-5 py-2.5 text-xs font-bold text-slate-950"
+                    disabled={cameraStarting}
+                    onClick={() => void startCamera(activeCameraId)}
+                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand-500 px-5 py-2.5 text-xs font-bold text-slate-950 disabled:opacity-60"
                   >
-                    <Camera className="h-4 w-4" /> Enable Camera
+                    <Camera className="h-4 w-4" />
+                    {cameraStarting ? "Starting Camera..." : "Enable Camera"}
                   </button>
                 </div>
               )}
             </div>
-            <div id="admin-qr-file-temp" className="hidden" />
 
             <div className="flex flex-wrap gap-2">
               {cameraActive && (
                 <button
                   type="button"
-                  onClick={stopCamera}
+                  onClick={() => void stopCamera()}
                   className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold dark:border-white/10"
                 >
                   <CameraOff className="h-4 w-4" /> Stop Camera
+                </button>
+              )}
+              {cameraActive && cameras.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => void handleSwitchCamera()}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold dark:border-white/10"
+                >
+                  <SwitchCamera className="h-4 w-4 text-brand-500" /> Switch
+                </button>
+              )}
+              {cameraActive && torchSupported && (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleTorch()}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold ${
+                    torchOn
+                      ? "border-brand-500 bg-brand-500 text-slate-950"
+                      : "border-slate-200 dark:border-white/10"
+                  }`}
+                >
+                  <Flashlight className="h-4 w-4" /> Light
                 </button>
               )}
               <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-semibold hover:bg-slate-50 dark:border-white/10 dark:bg-[#121620] dark:hover:bg-white/5">
@@ -465,7 +565,7 @@ export default function AdminScannerPage() {
                   accept="image/*"
                   className="hidden"
                   onChange={(e) => {
-                    handleScanImageFile(e.target.files?.[0]);
+                    void handleScanImageFile(e.target.files?.[0]);
                     e.target.value = "";
                   }}
                 />

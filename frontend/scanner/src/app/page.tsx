@@ -2,29 +2,37 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import {
   AlertTriangle,
   Camera,
   CameraOff,
   CheckCircle2,
+  Flashlight,
   History,
   ImageUp,
   Keyboard,
   LogOut,
   QrCode,
   RefreshCw,
+  SwitchCamera,
   XCircle,
 } from "lucide-react";
 import {
   LiveStats,
   ScanResponse,
+  ScannerAuthError,
   ScannerEvent,
   StaffUser,
   clearScannerAuth,
   getScannerAuth,
   scannerFetch,
 } from "@/lib/api";
+import {
+  CameraDeviceInfo,
+  QrStreamController,
+  decodeQrFromFile,
+  startQrCameraStream,
+} from "@/lib/qrDecode";
 
 function playBeep(success: boolean) {
   try {
@@ -58,13 +66,21 @@ export default function ScannerHomePage() {
 
   const [tab, setTab] = useState<"scan" | "history">("scan");
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameras, setCameras] = useState<CameraDeviceInfo[]>([]);
+  const [activeCameraId, setActiveCameraId] = useState<string | undefined>(undefined);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [eventsError, setEventsError] = useState<string | null>(null);
   const [manualOpen, setManualOpen] = useState(true);
   const [manualToken, setManualToken] = useState("");
   const [scanningBusy, setScanningBusy] = useState(false);
   const [resultOverlay, setResultOverlay] = useState<ScanResponse | null>(null);
 
-  const qrRef = useRef<Html5Qrcode | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamCtrlRef = useRef<QrStreamController | null>(null);
   const lastScannedRef = useRef<{ token: string; ts: number }>({ token: "", ts: 0 });
   const busyRef = useRef(false);
   const overlayOpenRef = useRef(false);
@@ -93,6 +109,37 @@ export default function ScannerHomePage() {
     }
   }, []);
 
+  const loadEvents = useCallback(async (): Promise<string> => {
+    setEventsLoading(true);
+    setEventsError(null);
+    try {
+      const evs = await scannerFetch<ScannerEvent[]>("/scanner/events");
+      setEvents(evs);
+      if (evs.length > 0) {
+        const chosen =
+          eventIdRef.current && evs.some((e) => e.id === eventIdRef.current)
+            ? eventIdRef.current
+            : evs[0].id;
+        eventIdRef.current = chosen;
+        setEventId(chosen);
+        void loadStats(chosen);
+        return chosen;
+      }
+      setEventsError("No published events available for scanning.");
+      return "";
+    } catch (err) {
+      if (err instanceof ScannerAuthError) {
+        clearScannerAuth();
+        router.replace("/login");
+        return "";
+      }
+      setEventsError(err instanceof Error ? err.message : "Failed to load events.");
+      return "";
+    } finally {
+      setEventsLoading(false);
+    }
+  }, [loadStats, router]);
+
   useEffect(() => {
     const { accessToken, user: cachedUser } = getScannerAuth();
     if (!accessToken || !cachedUser) {
@@ -100,17 +147,8 @@ export default function ScannerHomePage() {
       return;
     }
     setUser(cachedUser);
-
-    scannerFetch<ScannerEvent[]>("/scanner/events")
-      .then((evs) => {
-        setEvents(evs);
-        if (evs.length > 0) {
-          setEventId(evs[0].id);
-          loadStats(evs[0].id);
-        }
-      })
-      .catch(() => router.replace("/login"));
-  }, [router, loadStats]);
+    void loadEvents();
+  }, [router, loadEvents]);
 
   useEffect(() => {
     if (!eventId) return;
@@ -120,16 +158,33 @@ export default function ScannerHomePage() {
   }, [eventId, loadStats]);
 
   const submitQrToken = useCallback(
-    async (rawToken: string) => {
+    async (rawToken: string, options?: { manual?: boolean }): Promise<boolean> => {
       const trimmed = rawToken.trim();
-      if (!trimmed || !eventIdRef.current || busyRef.current || overlayOpenRef.current) return;
+      const isManual = options?.manual === true;
+      if (!trimmed || busyRef.current) return false;
+      if (!isManual && overlayOpenRef.current) return false;
+
+      let activeEventId = eventIdRef.current;
+      if (!activeEventId) {
+        activeEventId = await loadEvents();
+        if (!activeEventId) {
+          setResultOverlay({
+            status: "INVALID_TICKET",
+            result: "error",
+            message: "No active event loaded. Tap Retry or sign in again.",
+          });
+          playBeep(false);
+          return false;
+        }
+      }
 
       const now = Date.now();
       if (
+        !isManual &&
         lastScannedRef.current.token === trimmed &&
-        now - lastScannedRef.current.ts < 1800
+        now - lastScannedRef.current.ts < 2000
       ) {
-        return;
+        return false;
       }
       lastScannedRef.current = { token: trimmed, ts: now };
       busyRef.current = true;
@@ -143,7 +198,7 @@ export default function ScannerHomePage() {
           method: "POST",
           body: JSON.stringify({
             qr_token: trimmed,
-            event_id: eventIdRef.current,
+            event_id: activeEventId,
             gate_name: gateNameRef.current,
           }),
         });
@@ -154,8 +209,14 @@ export default function ScannerHomePage() {
           navigator.vibrate(isOk ? [80] : [120, 60, 120]);
         }
         // Refresh stats in background without delaying the instant verdict overlay
-        void loadStats(eventIdRef.current);
+        void loadStats(activeEventId);
+        return true;
       } catch (err) {
+        if (err instanceof ScannerAuthError) {
+          clearScannerAuth();
+          router.replace("/login");
+          return false;
+        }
         setResultOverlay({
           status: "INVALID_TICKET",
           result: "error",
@@ -163,111 +224,121 @@ export default function ScannerHomePage() {
             err instanceof Error ? err.message : "Network error validating ticket",
         });
         playBeep(false);
+        return true;
       } finally {
         busyRef.current = false;
         setScanningBusy(false);
       }
     },
-    [loadStats]
+    [loadEvents, loadStats, router]
   );
 
   const stopCamera = useCallback(async () => {
-    if (qrRef.current) {
-      try {
-        if (qrRef.current.isScanning) {
-          await qrRef.current.stop();
-        }
-        qrRef.current.clear();
-      } catch {
-        // ignore stop cleanup error
-      }
-      qrRef.current = null;
+    if (streamCtrlRef.current) {
+      streamCtrlRef.current.stop();
+      streamCtrlRef.current = null;
     }
+    setTorchOn(false);
+    setTorchSupported(false);
     setCameraActive(false);
+    setCameraStarting(false);
   }, []);
 
-  const startCamera = useCallback(async () => {
-    setCameraError(null);
-    if (typeof window !== "undefined" && !window.isSecureContext) {
-      setCameraError(
-        "HTTPS Required: Mobile browsers block camera access on insecure HTTP origins. Open this scanner over HTTPS (or localhost)."
-      );
-      return;
-    }
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setCameraError(
-        "Camera API is unavailable in this browser. Use Android Chrome or iOS Safari over HTTPS, or use Manual QR Token Fallback below."
-      );
-      return;
-    }
-    await stopCamera();
-    try {
-      const instance = new Html5Qrcode("qr-reader-region", {
-        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-        verbose: false,
-      });
-      qrRef.current = instance;
-      await instance.start(
-        { facingMode: "environment" },
-        {
-          fps: 25,
-          disableFlip: false,
-          qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
-            const edge = Math.max(
-              200,
-              Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.78)
-            );
-            return { width: edge, height: edge };
+  const startCamera = useCallback(
+    async (preferredDeviceId?: string) => {
+      setCameraError(null);
+      setCameraStarting(true);
+      await stopCamera();
+
+      const videoEl = videoRef.current;
+      if (!videoEl) {
+        setCameraStarting(false);
+        setCameraError("Scanner video surface not ready. Please try again.");
+        return;
+      }
+
+      try {
+        const ctrl = await startQrCameraStream(videoEl, {
+          deviceId: preferredDeviceId,
+          shouldScan: () => !busyRef.current && !overlayOpenRef.current,
+          onDecode: (decodedText) => {
+            void submitQrToken(decodedText);
           },
-          videoConstraints: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+          onError: (msg) => {
+            setCameraError(msg);
           },
-        },
-        (decodedText) => {
-          void submitQrToken(decodedText);
-        },
-        () => {
-          // ignore per-frame decode misses
-        }
-      );
-      setCameraActive(true);
-    } catch (err) {
-      setCameraActive(false);
-      setCameraError(
-        err instanceof Error
-          ? `Camera access unavailable: ${err.message}. Ensure HTTPS or localhost and grant camera permission.`
-          : "Camera permission denied or unavailable on this device."
-      );
+          onCamerasDetected: (detected, activeId) => {
+            setCameras(detected);
+            if (activeId) setActiveCameraId(activeId);
+          },
+          onTorchSupport: (supported) => {
+            setTorchSupported(supported);
+          },
+        });
+        streamCtrlRef.current = ctrl;
+        setCameraActive(true);
+      } catch (err) {
+        setCameraActive(false);
+        setCameraError(
+          err instanceof Error
+            ? `Camera access unavailable: ${err.message}. Ensure HTTPS or localhost and grant camera permission.`
+            : "Camera permission denied or unavailable on this device."
+        );
+      } finally {
+        setCameraStarting(false);
+      }
+    },
+    [stopCamera, submitQrToken]
+  );
+
+  const handleSwitchCamera = async () => {
+    if (cameras.length < 2) return;
+    const currentIdx = cameras.findIndex((c) => c.deviceId === activeCameraId);
+    const nextCam = cameras[(currentIdx + 1) % cameras.length];
+    if (nextCam) {
+      setActiveCameraId(nextCam.deviceId);
+      await startCamera(nextCam.deviceId);
     }
-  }, [stopCamera, submitQrToken]);
+  };
+
+  const handleToggleTorch = async () => {
+    if (!streamCtrlRef.current) return;
+    const next = !torchOn;
+    const ok = await streamCtrlRef.current.setTorch(next);
+    if (ok) setTorchOn(next);
+  };
 
   useEffect(() => {
     return () => {
-      stopCamera();
+      void stopCamera();
     };
   }, [stopCamera]);
 
   const handleManualSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    await submitQrToken(manualToken);
-    setManualToken("");
+    const submitted = await submitQrToken(manualToken, { manual: true });
+    if (submitted) {
+      setManualToken("");
+    }
   };
 
   const handleScanImageFile = async (file: File | undefined) => {
     if (!file) return;
     setCameraError(null);
+    setScanningBusy(true);
     try {
-      const tempScanner = new Html5Qrcode("qr-file-temp", {
-        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-        verbose: false,
-      });
-      const decodedText = await tempScanner.scanFile(file, false);
-      tempScanner.clear();
-      await submitQrToken(decodedText);
+      const decodedText = await decodeQrFromFile(file);
+      if (!decodedText) {
+        setResultOverlay({
+          status: "INVALID_TICKET",
+          result: "invalid",
+          message:
+            "Could not detect a QR code in that image. Try a clearer image or enter the Ticket ID.",
+        });
+        playBeep(false);
+        return;
+      }
+      await submitQrToken(decodedText, { manual: true });
     } catch {
       setResultOverlay({
         status: "INVALID_TICKET",
@@ -275,6 +346,8 @@ export default function ScannerHomePage() {
         message: "Could not read a valid QR code from that image file.",
       });
       playBeep(false);
+    } finally {
+      setScanningBusy(false);
     }
   };
 
@@ -348,6 +421,25 @@ export default function ScannerHomePage() {
           </select>
         </div>
 
+        {eventsError && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            <span>{eventsError}</span>
+            <button
+              type="button"
+              onClick={() => void loadEvents()}
+              className="rounded-lg bg-rose-500/20 px-2.5 py-1 font-semibold text-white"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {!eventsError && eventsLoading && events.length === 0 && (
+          <div className="rounded-xl border border-white/10 bg-[#121620] px-3 py-2 text-xs text-slate-400">
+            Loading active event...
+          </div>
+        )}
+
         {stats && (
           <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#121620] px-3.5 py-2 text-xs">
             <span className="text-slate-400">Live Check-Ins</span>
@@ -364,7 +456,25 @@ export default function ScannerHomePage() {
           <div className="space-y-4">
             {/* Scanner Viewport */}
             <div className="relative overflow-hidden rounded-3xl border-2 border-white/15 bg-black">
-              <div id="qr-reader-region" className="min-h-[300px] w-full" />
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                autoPlay
+                className="h-[320px] w-full bg-black object-cover"
+              />
+
+              {cameraActive && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="relative h-56 w-56">
+                    <span className="absolute left-0 top-0 h-8 w-8 rounded-tl-xl border-l-4 border-t-4 border-[#D4AF37]" />
+                    <span className="absolute right-0 top-0 h-8 w-8 rounded-tr-xl border-r-4 border-t-4 border-[#D4AF37]" />
+                    <span className="absolute bottom-0 left-0 h-8 w-8 rounded-bl-xl border-b-4 border-l-4 border-[#D4AF37]" />
+                    <span className="absolute bottom-0 right-0 h-8 w-8 rounded-br-xl border-b-4 border-r-4 border-[#D4AF37]" />
+                  </div>
+                </div>
+              )}
+
               {cameraActive && scanningBusy && !resultOverlay && (
                 <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-xl border border-emerald-400/50 bg-emerald-950/90 px-3 py-2 text-center text-xs font-bold text-emerald-200 shadow-lg">
                   QR Grabbed — Checking Ticket...
@@ -378,7 +488,7 @@ export default function ScannerHomePage() {
                     Ready to Scan QR Passes
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
-                    Tap below to activate rear camera for high-speed gate entry.
+                    Tap below to activate camera for high-speed gate entry.
                   </p>
                   {cameraError && (
                     <p className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
@@ -387,26 +497,47 @@ export default function ScannerHomePage() {
                   )}
                   <button
                     type="button"
-                    onClick={startCamera}
-                    className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-[#D4AF37] px-6 py-3.5 text-sm font-bold text-black"
+                    disabled={cameraStarting}
+                    onClick={() => void startCamera(activeCameraId)}
+                    className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-[#D4AF37] px-6 py-3.5 text-sm font-bold text-black disabled:opacity-60"
                   >
                     <Camera className="h-4 w-4" />
-                    Enable Camera Scanner
+                    {cameraStarting ? "Starting Camera..." : "Enable Camera Scanner"}
                   </button>
                 </div>
               )}
             </div>
 
-            <div id="qr-file-temp" className="hidden" />
-
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {cameraActive && (
                 <button
                   type="button"
-                  onClick={stopCamera}
+                  onClick={() => void stopCamera()}
                   className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#121620] py-3 text-xs font-semibold text-slate-200"
                 >
                   <CameraOff className="h-4 w-4" /> Pause Camera
+                </button>
+              )}
+              {cameraActive && cameras.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => void handleSwitchCamera()}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#121620] px-3.5 py-3 text-xs font-semibold text-slate-200"
+                >
+                  <SwitchCamera className="h-4 w-4 text-[#D4AF37]" /> Switch Cam
+                </button>
+              )}
+              {cameraActive && torchSupported && (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleTorch()}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-3 text-xs font-semibold ${
+                    torchOn
+                      ? "border-[#D4AF37] bg-[#D4AF37] text-black"
+                      : "border-white/15 bg-[#121620] text-slate-200"
+                  }`}
+                >
+                  <Flashlight className="h-4 w-4" /> Light
                 </button>
               )}
               <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#0D1017] py-3 text-xs font-semibold text-slate-200 hover:bg-[#151A26]">

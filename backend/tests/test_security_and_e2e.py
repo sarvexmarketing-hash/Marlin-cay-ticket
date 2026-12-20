@@ -261,11 +261,21 @@ def test_e2e_complete_real_world_flow(client, db_session):
     assert rescan.json()["status"] == "ALREADY_SCANNED"
     assert rescan.json()["booking_checked_in_count"] == 1
 
-    # Ticket #2 can be checked in by Ticket ID (TKT-...) once, then rejected on repeat
+    # Ticket #2 can be checked in by Ticket ID (TKT-...) once (including normalized lowercase/suffix preview), then rejected on repeat
     t1_code = booking["tickets"][1]["ticket_code"]
+    short_suffix = t1_code.split("-")[-1].lower()
+    preview_suffix = client.post(
+        f"{API}/scanner/validate",
+        json={"qr_token": short_suffix, "event_id": event_id, "gate_name": "Main Gate"},
+        headers=hdrs(admin_tok),
+    )
+    assert preview_suffix.status_code == 200
+    assert preview_suffix.json()["status"] == "VALID_TICKET"
+    assert preview_suffix.json()["ticket_code"] == t1_code
+
     code_scan_1 = client.post(
         f"{API}/scanner/check-in",
-        json={"qr_token": t1_code, "event_id": event_id, "gate_name": "Main Gate"},
+        json={"qr_token": f"  {t1_code.lower()}  ", "event_id": event_id, "gate_name": "Main Gate"},
         headers=hdrs(admin_tok),
     )
     assert code_scan_1.status_code == 200

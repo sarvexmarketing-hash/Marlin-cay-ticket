@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timezone
 from typing import Dict, Optional
 import uuid
@@ -82,7 +83,18 @@ def process_qr_scan(
     round-trip latency while preserving strict atomic duplicate-entry protection.
     """
     now = _utcnow()
-    raw_token = payload.qr_token.strip()
+    raw_input = payload.qr_token.strip()
+    token_match = re.search(r"(MCY1\.[A-Za-z0-9_-]{16,})", raw_input)
+    code_match = re.search(r"TKT[\s_-]+(\d{4})[\s_-]+([A-Za-z0-9]{4,16})", raw_input, re.IGNORECASE)
+    short_hex_match = re.fullmatch(r"[0-9A-Fa-f]{8}", raw_input)
+
+    if token_match:
+        raw_token = token_match.group(1)
+    elif code_match:
+        raw_token = f"TKT-{code_match.group(1)}-{code_match.group(2).upper()}"
+    else:
+        raw_token = raw_input
+
     token_prefix = raw_token[:12]
 
     scanner: Optional[Scanner] = None
@@ -102,11 +114,18 @@ def process_qr_scan(
     )
     if raw_token.upper().startswith("TKT-"):
         ticket_stmt = ticket_stmt.where(Ticket.ticket_code == raw_token.upper())
+        ticket = db.scalar(ticket_stmt)
+    elif short_hex_match:
+        matches = db.scalars(
+            ticket_stmt.where(
+                Ticket.event_id == payload.event_id,
+                Ticket.ticket_code.like(f"TKT-%-{raw_token.upper()}"),
+            )
+        ).all()
+        ticket = matches[0] if len(matches) == 1 else None
     else:
         token_hash = hash_token(raw_token)
-        ticket_stmt = ticket_stmt.where(Ticket.token_hash == token_hash)
-
-    ticket = db.scalar(ticket_stmt)
+        ticket = db.scalar(ticket_stmt.where(Ticket.token_hash == token_hash))
     if not ticket:
         checkin = CheckIn(
             ticket_id=None,
