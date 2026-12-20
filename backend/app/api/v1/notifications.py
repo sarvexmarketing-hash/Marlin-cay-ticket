@@ -1,5 +1,8 @@
+import base64
 import hashlib
 import hmac
+import json
+import time
 from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import UUID
@@ -74,14 +77,82 @@ def send_email_endpoint(
         booking_id=payload.booking_id,
         actor=actor,
         ticket_id=payload.ticket_id,
+        email_type=payload.email_type,
         recipient_email=str(payload.recipient_email) if payload.recipient_email else None,
         subject=payload.subject,
         include_combined_pdf=payload.include_combined_pdf,
         custom_note=payload.custom_note,
+        idempotency_key=payload.idempotency_key,
     )
     db.commit()
     db.refresh(log)
     return log
+
+
+def _verify_svix_signature(raw_body: bytes, headers, secret: str) -> None:
+    svix_id = headers.get("svix-id", "")
+    svix_ts = headers.get("svix-timestamp", "")
+    svix_sig = headers.get("svix-signature", "")
+    if not svix_id or not svix_ts or not svix_sig:
+        raise HTTPException(status_code=400, detail="Missing webhook signature headers")
+
+    try:
+        ts_int = int(svix_ts)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid svix-timestamp header")
+    if abs(int(time.time()) - ts_int) > 300:
+        raise HTTPException(status_code=403, detail="Expired webhook timestamp")
+
+    raw_secret = secret.split("whsec_", 1)[1] if secret.startswith("whsec_") else secret
+    secret_bytes = base64.b64decode(raw_secret)
+    signed_content = f"{svix_id}.{svix_ts}.{raw_body.decode('utf-8')}".encode("utf-8")
+    expected_b64 = base64.b64encode(
+        hmac.new(secret_bytes, signed_content, hashlib.sha256).digest()
+    ).decode("ascii")
+
+    for part in svix_sig.split(" "):
+        if part.startswith("v1,") and hmac.compare_digest(part[3:], expected_b64):
+            return
+    raise HTTPException(status_code=403, detail="Invalid Resend webhook signature")
+
+
+@router.post("/webhooks/resend")
+async def resend_delivery_webhook(request: Request, db: Session = Depends(get_db)):
+    settings = get_settings()
+    raw_body = await request.body()
+
+    if settings.RESEND_WEBHOOK_SECRET:
+        _verify_svix_signature(raw_body, request.headers, settings.RESEND_WEBHOOK_SECRET)
+    elif settings.APP_ENV == "production":
+        raise HTTPException(status_code=403, detail="RESEND_WEBHOOK_SECRET not configured")
+
+    body = json.loads(raw_body.decode("utf-8"))
+    event_type = body.get("type", "")
+    data = body.get("data") or {}
+    email_id = data.get("email_id")
+
+    if email_id:
+        log = db.scalar(
+            select(NotificationLog).where(NotificationLog.provider_message_id == email_id)
+        )
+        if log:
+            if event_type == "email.delivered":
+                log.status = "delivered"
+                log.delivered_at = datetime.now(timezone.utc)
+            elif event_type == "email.sent":
+                if log.status == "pending":
+                    log.status = "sent"
+                    log.sent_at = datetime.now(timezone.utc)
+            elif event_type in ("email.bounced", "email.complained", "email.failed"):
+                log.status = "failed"
+                bounce = data.get("bounce") or {}
+                reason = bounce.get("message") or data.get("reason") or event_type
+                log.error_message = str(reason)[:1000]
+            elif event_type == "email.delivery_delayed":
+                log.payload = {**(log.payload or {}), "delivery_delayed": True}
+            db.commit()
+
+    return {"received": True}
 
 
 @router.post("/{log_id}/resend", response_model=NotificationLogOut)
@@ -129,7 +200,6 @@ async def whatsapp_delivery_webhook(request: Request, db: Session = Depends(get_
     elif settings.APP_ENV == "production":
         raise HTTPException(status_code=403, detail="WHATSAPP_APP_SECRET not configured")
 
-    import json
     body = json.loads(raw_body.decode("utf-8"))
     for entry in body.get("entry", []):
         for change in entry.get("changes", []):

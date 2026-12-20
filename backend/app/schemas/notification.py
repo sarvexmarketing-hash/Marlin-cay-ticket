@@ -20,10 +20,15 @@ class SendWhatsAppRequest(BaseModel):
 class SendEmailRequest(BaseModel):
     booking_id: UUID
     ticket_id: Optional[UUID] = None
+    email_type: str = Field(
+        "ticket_delivery",
+        pattern="^(booking_confirmation|ticket_delivery|ticket_resend|cancellation|admin_manual)$",
+    )
     recipient_email: Optional[EmailStr] = None
     subject: Optional[str] = Field(None, max_length=255)
     include_combined_pdf: bool = True
     custom_note: Optional[str] = None
+    idempotency_key: Optional[str] = Field(None, max_length=256)
 
 
 class NotificationLogOut(BaseModel):

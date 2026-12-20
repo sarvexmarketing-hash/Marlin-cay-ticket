@@ -56,11 +56,13 @@ class Settings(BaseSettings):
     WHATSAPP_WEBHOOK_VERIFY_TOKEN: str = ""
     WHATSAPP_APP_SECRET: str = ""
 
-    # Email (Resend or SMTP)
-    EMAIL_PROVIDER: str = "smtp"  # "resend" or "smtp"
+    # Email (Resend primary + optional SMTP fallback)
+    EMAIL_PROVIDER: str = "resend"  # "resend" or "smtp"
     RESEND_API_KEY: str = ""
-    EMAIL_FROM_ADDRESS: str = "tickets@marlincay.example.com"
+    RESEND_WEBHOOK_SECRET: str = ""
+    EMAIL_FROM_ADDRESS: str = "tickets@mail.marlincay.online"
     EMAIL_FROM_NAME: str = "Marlin Cay Events"
+    SMTP_FALLBACK_ENABLED: bool = True
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USERNAME: str = ""

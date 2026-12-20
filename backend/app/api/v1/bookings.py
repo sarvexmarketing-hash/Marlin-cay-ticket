@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.exceptions import ConflictError, NotFoundError
 from app.core.security import decrypt_qr_token
@@ -32,6 +33,7 @@ from app.services.booking_service import (
     reissue_ticket,
     update_booking_details,
 )
+from app.services.notification_service import send_email_notification
 from app.services.pdf_service import (
     build_booking_combined_pdf,
     build_booking_tickets_zip,
@@ -252,6 +254,22 @@ def cancel_booking_endpoint(
     cancel_booking(db, booking_id, payload, actor, ip_address=ip, user_agent=ua)
     db.commit()
     loaded = _load_booking(db, booking_id)
+    if loaded and loaded.customer_email:
+        settings = get_settings()
+        has_transport = (settings.EMAIL_PROVIDER == "resend" and bool(settings.RESEND_API_KEY)) or bool(settings.SMTP_HOST)
+        if has_transport:
+            try:
+                send_email_notification(
+                    db,
+                    booking_id=loaded.id,
+                    actor=actor,
+                    email_type="cancellation",
+                    include_combined_pdf=False,
+                    idempotency_key=f"cancellation/{loaded.id}",
+                )
+                db.commit()
+            except Exception:
+                db.rollback()
     return _to_booking_detail(loaded)  # type: ignore[arg-type]
 
 
@@ -267,6 +285,23 @@ def refund_booking_endpoint(
     refund_booking(db, booking_id, payload, actor, ip_address=ip, user_agent=ua)
     db.commit()
     loaded = _load_booking(db, booking_id)
+    if loaded and loaded.customer_email and payload.invalidate_tickets:
+        settings = get_settings()
+        has_transport = (settings.EMAIL_PROVIDER == "resend" and bool(settings.RESEND_API_KEY)) or bool(settings.SMTP_HOST)
+        if has_transport:
+            try:
+                send_email_notification(
+                    db,
+                    booking_id=loaded.id,
+                    actor=actor,
+                    email_type="cancellation",
+                    include_combined_pdf=False,
+                    custom_note=f"Refund processed via {payload.payment_method}." + (f" Reason: {payload.reason}" if payload.reason else ""),
+                    idempotency_key=f"refund-cancellation/{loaded.id}",
+                )
+                db.commit()
+            except Exception:
+                db.rollback()
     return _to_booking_detail(loaded)  # type: ignore[arg-type]
 
 

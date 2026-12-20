@@ -392,3 +392,140 @@ def test_pass_enquiry_submission_and_admin_workflow(client, db_session):
     assert upd_data["status"] == "contacted"
     assert upd_data["contacted_at"] is not None
     assert "Spoke to Ananya" in upd_data["staff_notes"]
+
+
+def test_resend_transactional_flows_smtp_fallback_and_webhook(client, db_session):
+    import base64
+    import hashlib
+    import hmac
+    import json as jsonlib
+    import time
+    from unittest.mock import MagicMock, patch
+
+    settings = get_settings()
+    admin_tok = login(client, settings.SEED_ADMIN_EMAIL, settings.SEED_ADMIN_PASSWORD)["access_token"]
+    events = client.get(f"{API}/events", headers=hdrs(admin_tok)).json()
+    event_id = events[0]["id"]
+
+    cat_resp = client.post(
+        f"{API}/events/{event_id}/categories",
+        json={"name": "Resend Test Tier", "price": "1999.00", "total_allocated": 5},
+        headers=hdrs(admin_tok),
+    )
+    assert cat_resp.status_code == 201
+    cat_id = cat_resp.json()["id"]
+
+    bk_resp = client.post(
+        f"{API}/bookings",
+        json={
+            "event_id": event_id,
+            "customer_name": "Meera Rao",
+            "customer_phone": "+919848055555",
+            "customer_email": "meera@example.com",
+            "payment_method": "upi",
+            "payment_status": "paid",
+            "confirm_immediately": True,
+            "items": [{"category_id": cat_id, "quantity": 1}],
+        },
+        headers=hdrs(admin_tok),
+    )
+    assert bk_resp.status_code == 201
+    booking = bk_resp.json()
+
+    # 1. Booking confirmation email sends via Resend with Idempotency-Key & PDF attachment
+    with patch.object(settings, "RESEND_API_KEY", "re_test_key"), patch.object(
+        settings, "EMAIL_PROVIDER", "resend"
+    ), patch.object(settings, "EMAIL_FROM_ADDRESS", "tickets@mail.marlincay.online"), patch(
+        "app.services.notification_service.httpx.Client"
+    ) as mock_http:
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"id": "email_confirm_1"}
+        mock_resp.raise_for_status.return_value = None
+        mock_http.return_value.__enter__.return_value.post.return_value = mock_resp
+
+        em = client.post(
+            f"{API}/notifications/email",
+            json={
+                "booking_id": booking["id"],
+                "email_type": "booking_confirmation",
+                "idempotency_key": f"booking-confirm/{booking['id']}",
+            },
+            headers=hdrs(admin_tok),
+        )
+        assert em.status_code == 200
+        em_data = em.json()
+        assert em_data["status"] == "sent"
+        assert em_data["template_name"] == "booking_confirmation"
+        assert em_data["provider_message_id"] == "email_confirm_1"
+
+        call_kwargs = mock_http.return_value.__enter__.return_value.post.call_args.kwargs
+        assert call_kwargs["headers"]["Idempotency-Key"] == f"booking-confirm/{booking['id']}"
+        assert call_kwargs["json"]["from"] == "Marlin Cay Events <tickets@mail.marlincay.online>"
+        assert len(call_kwargs["json"]["attachments"]) == 1
+        assert "<html" in call_kwargs["json"]["html"].lower() or "Reservation Confirmed" in call_kwargs["json"]["html"]
+
+    # 2. Resend webhook (Svix HMAC-SHA256) transitions email log from sent -> delivered
+    raw_secret = base64.b64encode(b"test-svix-secret-32-bytes-key!!").decode("ascii")
+    svix_secret = f"whsec_{raw_secret}"
+    wh_payload = jsonlib.dumps({"type": "email.delivered", "data": {"email_id": "email_confirm_1"}})
+    wh_id = "msg_test_1"
+    wh_ts = str(int(time.time()))
+    sig_digest = base64.b64encode(
+        hmac.new(base64.b64decode(raw_secret), f"{wh_id}.{wh_ts}.{wh_payload}".encode(), hashlib.sha256).digest()
+    ).decode("ascii")
+
+    with patch.object(settings, "RESEND_WEBHOOK_SECRET", svix_secret):
+        wh_bad = client.post(
+            f"{API}/notifications/webhooks/resend",
+            content=wh_payload,
+            headers={"svix-id": wh_id, "svix-timestamp": wh_ts, "svix-signature": "v1,invalid"},
+        )
+        assert wh_bad.status_code == 403
+
+        wh_ok = client.post(
+            f"{API}/notifications/webhooks/resend",
+            content=wh_payload,
+            headers={"svix-id": wh_id, "svix-timestamp": wh_ts, "svix-signature": f"v1,{sig_digest}"},
+        )
+        assert wh_ok.status_code == 200
+
+    logs = client.get(f"{API}/notifications?booking_id={booking['id']}", headers=hdrs(admin_tok)).json()
+    assert logs[0]["status"] == "delivered"
+    assert logs[0]["delivered_at"] is not None
+
+    # 3. SMTP fallback triggers if Resend fails and SMTP_HOST is configured
+    with patch.object(settings, "RESEND_API_KEY", ""), patch.object(
+        settings, "EMAIL_PROVIDER", "resend"
+    ), patch.object(settings, "SMTP_FALLBACK_ENABLED", True), patch.object(
+        settings, "SMTP_HOST", "smtp.example.local"
+    ), patch("app.services.notification_service.smtplib.SMTP") as mock_smtp:
+        em_fb = client.post(
+            f"{API}/notifications/email",
+            json={"booking_id": booking["id"], "email_type": "ticket_resend"},
+            headers=hdrs(admin_tok),
+        )
+        assert em_fb.status_code == 200
+        assert em_fb.json()["status"] == "sent"
+        assert em_fb.json()["payload"]["provider"] == "smtp_fallback"
+        mock_smtp.return_value.__enter__.return_value.send_message.assert_called_once()
+
+    # 4. Cancellation auto-dispatches cancellation notification without PDF
+    with patch.object(settings, "RESEND_API_KEY", "re_test_key"), patch.object(
+        settings, "EMAIL_PROVIDER", "resend"
+    ), patch("app.services.notification_service.httpx.Client") as mock_http:
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"id": "email_cancel_1"}
+        mock_resp.raise_for_status.return_value = None
+        mock_http.return_value.__enter__.return_value.post.return_value = mock_resp
+
+        cancel_resp = client.post(
+            f"{API}/bookings/{booking['id']}/cancel",
+            json={"reason": "Schedule conflict"},
+            headers=hdrs(admin_tok),
+        )
+        assert cancel_resp.status_code == 200
+        call_json = mock_http.return_value.__enter__.return_value.post.call_args.kwargs["json"]
+        assert "attachments" not in call_json
+        assert "Cancelled" in call_json["subject"]

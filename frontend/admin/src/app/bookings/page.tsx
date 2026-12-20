@@ -140,6 +140,7 @@ export default function ManualBookingsPage() {
     recipient: "",
     custom_note: "",
     ticket_id: "",
+    email_type: "ticket_delivery",
   });
   const [editForm, setEditForm] = useState({
     customer_name: "",
@@ -409,7 +410,11 @@ export default function ManualBookingsPage() {
         if (created.tickets.length > 0 && sendEmailAfter && created.customer_email) {
           const emLog = await apiFetch<BookingNotification>("/notifications/email", {
             method: "POST",
-            body: JSON.stringify({ booking_id: created.id }),
+            body: JSON.stringify({
+              booking_id: created.id,
+              email_type: "booking_confirmation",
+              idempotency_key: `booking-confirm/${created.id}`,
+            }),
           }).catch(() => null);
           if (emLog) {
             extraNotes.push(`Email: ${emLog.status}${emLog.error_message ? ` (${emLog.error_message})` : ""}`);
@@ -573,7 +578,8 @@ export default function ManualBookingsPage() {
     bookingId: string,
     ticketId?: string,
     recipientEmail?: string,
-    customNote?: string
+    customNote?: string,
+    emailType: string = "ticket_delivery"
   ) => {
     setActionBusy("email");
     try {
@@ -584,18 +590,20 @@ export default function ManualBookingsPage() {
           body: JSON.stringify({
             booking_id: bookingId,
             ticket_id: ticketId || null,
+            email_type: emailType,
             recipient_email: recipientEmail || null,
+            include_combined_pdf: emailType !== "cancellation",
             custom_note: customNote || null,
           }),
         }
       );
       void loadBookingLogs(bookingId);
       if (log.status === "failed") {
-        const msg = `Direct email failed: ${log.error_message || "Configure SMTP/Resend in .env / Vercel"} — or click "Download PDF & Open Mail" to send from your Mail app.`;
+        const msg = `Direct email failed: ${log.error_message || "Verify mail.marlincay.online in Resend"} — or click "Download PDF & Open Mail" to send from your Mail app.`;
         setFeedback({ type: "err", msg });
         setDetailFeedback({ type: "err", msg });
       } else {
-        const msg = `Tickets PDF sent via email to ${log.recipient || recipientEmail || "customer"} (${log.status}).`;
+        const msg = `Email (${emailType.replace("_", " ")}) sent to ${log.recipient || recipientEmail || "customer"} (${log.status}).`;
         setFeedback({ type: "ok", msg });
         setDetailFeedback({ type: "ok", msg });
       }
@@ -1119,6 +1127,7 @@ export default function ManualBookingsPage() {
                           recipient: detail.customer_phone,
                           custom_note: "",
                           ticket_id: "",
+                          email_type: "ticket_delivery",
                         });
                         setDeliveryModal("whatsapp");
                       }}
@@ -1157,6 +1166,8 @@ export default function ManualBookingsPage() {
                           recipient: detail.customer_email || "",
                           custom_note: "",
                           ticket_id: "",
+                          email_type:
+                            detail.status === "cancelled" ? "cancellation" : "ticket_delivery",
                         });
                         setDeliveryModal("email");
                       }}
@@ -1242,6 +1253,8 @@ export default function ManualBookingsPage() {
                           recipient: "",
                           custom_note: "",
                           ticket_id: "",
+                          email_type:
+                            detail.status === "cancelled" ? "cancellation" : "ticket_delivery",
                         });
                         setDeliveryModal("email");
                       }
@@ -1564,13 +1577,34 @@ export default function ManualBookingsPage() {
                     detail.id,
                     deliveryForm.ticket_id || undefined,
                     deliveryForm.recipient || undefined,
-                    deliveryForm.custom_note || undefined
+                    deliveryForm.custom_note || undefined,
+                    deliveryForm.email_type
                   );
                 }
                 setDeliveryModal(null);
               }}
               className="mt-4 space-y-3"
             >
+              {deliveryModal === "email" && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-500">
+                    Email Template Type
+                  </label>
+                  <select
+                    value={deliveryForm.email_type}
+                    onChange={(e) =>
+                      setDeliveryForm({ ...deliveryForm, email_type: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm dark:border-white/10 dark:bg-[#090B10]"
+                  >
+                    <option value="ticket_delivery">Official Passes + PDF</option>
+                    <option value="booking_confirmation">Booking Confirmation + PDF</option>
+                    <option value="ticket_resend">Ticket Resend + PDF</option>
+                    <option value="cancellation">Cancellation Notice (No PDF)</option>
+                    <option value="admin_manual">Custom Admin Message</option>
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-500">
                   {deliveryModal === "whatsapp" ? "Recipient Phone" : "Recipient Email"}
