@@ -73,8 +73,8 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
 
     event_date = date(2026, 12, 31)
     event = Event(
-        slug="sounds-of-sands-2027",
-        name="Sounds of Sands 2027",
+        slug="sound-of-sands-3-0",
+        name="Sound of Sands 3.0",
         subtitle="New Year's Eve Waterfront Sound, Techno & Visual Showcase",
         description=(
             "Ring in 2027 on the private shoreline of Marlin Cay. "
@@ -82,7 +82,7 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
             "installations, and VIP marina lounges under the New Year's Eve sky."
         ),
         about_content=(
-            "Sounds of Sands 2027 brings together 800 guests for an unforgettable New Year's Eve "
+            "Sound of Sands 3.0 brings together 800 guests for an unforgettable New Year's Eve "
             "waterfront gathering of live electronic music, coastal gastronomy, and stage production. "
             "Designed around intimate hospitality and seamless concierge-assisted entry, every booking "
             "is personally confirmed by our desk and issued with encrypted individual QR passes."
@@ -111,7 +111,7 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
         ],
         faqs=[
             {
-                "question": "How do I book tickets for Sounds of Sands 2027?",
+                "question": "How do I book tickets for Sound of Sands 3.0?",
                 "answer": (
                     "Select your preferred pass category and reach our concierge directly via Call or WhatsApp. "
                     "Once your payment is verified by our desk, your individual QR-coded PDF passes are issued "
@@ -141,7 +141,7 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
             },
         ],
         event_date=event_date,
-        start_time=time(19, 0),
+        start_time=time(19, 30),
         end_time=time(2, 0),
         venue_name="Marlin Cay Beach Resort",
         venue_address="Bheemili Beach Rd, opposite Erramatti Dibbalu, Nerellavalasa Rural, Andhra Pradesh 531163",
@@ -184,25 +184,25 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
     categories = [
         TicketCategory(
             event_id=event.id,
-            name="Normal",
-            slug="normal",
-            price=Decimal("999.00"),
+            name="Stags",
+            slug="stags",
+            price=Decimal("1999.00"),
             currency="INR",
-            description="Single-guest entry pass with starter and 2 servings of main course per person.",
-            benefits=["Starter", "2 servings of main course per person*"],
-            total_allocated=250,
+            description="Single-guest pass with 500ml beers, shot, starter, and unlimited main course.",
+            benefits=["2 Beers (500ml)", "1 Shot", "1 Starter", "Unlimited Main Course"],
+            total_allocated=200,
             issued_quantity=0,
             status="active",
             sort_order=1,
         ),
         TicketCategory(
             event_id=event.id,
-            name="Stag",
-            slug="stag",
-            price=Decimal("1499.00"),
+            name="Couple",
+            slug="couple",
+            price=Decimal("2999.00"),
             currency="INR",
-            description="Single-guest celebration pass with beer, shot, starter, and 2 servings of main course per person.",
-            benefits=["1 Beer", "1 Shot", "1 Starter", "2 servings of main course per person*"],
+            description="Couple admission pass with 500ml beers, shots, starters, and unlimited main course.",
+            benefits=["4 Beers (500ml)", "2 Shots", "2 Starters", "Unlimited Main Course"],
             total_allocated=150,
             issued_quantity=0,
             status="active",
@@ -210,83 +210,55 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
         ),
         TicketCategory(
             event_id=event.id,
-            name="Couple",
-            slug="couple",
-            price=Decimal("2499.00"),
+            name="4 Pax",
+            slug="4-pax",
+            price=Decimal("7999.00"),
             currency="INR",
-            description="Admission package for two guests with drinks, starters, and 2 servings of main course per person.",
-            benefits=["2 Beers", "2 Shots", "2 Starters", "2 servings of main course per person*"],
-            total_allocated=150,
+            description="Group table for 4 guests. Whiskey: Royal Stag / Blends Pride; Beers: 500ml.",
+            benefits=["1 Whiskey Bottle / 8 Beers (500ml)", "4 Shots", "4 Starters", "Unlimited Main Course"],
+            total_allocated=60,
             issued_quantity=0,
             status="active",
             sort_order=3,
         ),
         TicketCategory(
             event_id=event.id,
-            name="Trio",
-            slug="trio",
-            price=Decimal("4499.00"),
+            name="6 Pax",
+            slug="6-pax",
+            price=Decimal("14999.00"),
             currency="INR",
-            description="Curated group pass for three guests with rounds, starters, and 2 servings of main course per person.",
-            benefits=["3 Beers", "3 Shots", "3 Starters", "2 servings of main course per person*"],
-            total_allocated=100,
+            description="Group pass for 6 guests. Premium Whiskey: Ballantine’s / Jameson / Black Dog / Teacher’s.",
+            benefits=["1 Premium Whiskey Bottle / 12 Beers & 6 Shots", "6 Shots", "6 Starters", "Unlimited Main Course"],
+            total_allocated=40,
             issued_quantity=0,
             status="active",
             sort_order=4,
         ),
         TicketCategory(
             event_id=event.id,
-            name="Group of 4",
-            slug="group-of-4",
-            price=Decimal("7499.00"),
+            name="10 Pax",
+            slug="10-pax",
+            price=Decimal("24999.00"),
             currency="INR",
-            description="Reserved crew package for four guests with 1 Premium Bottle Whiskey and 2 servings of main course per person.",
-            benefits=[
-                "1 Premium Bottle Whiskey",
-                "4 Shots",
-                "4 Starters",
-                "2 servings of main course per person*",
-            ],
-            total_allocated=75,
+            description="Group pass for 10 guests. Premium Whiskey: Ballantine’s / Jameson / Black Dog / Teacher’s.",
+            benefits=["2 Premium Whiskey Bottles / 20 Beers (500ml)", "10 Shots", "10 Starters", "Unlimited Main Course"],
+            total_allocated=20,
             issued_quantity=0,
             status="active",
             sort_order=5,
         ),
         TicketCategory(
             event_id=event.id,
-            name="Group of 6",
-            slug="group-of-6",
-            price=Decimal("10999.00"),
+            name="20 Pax",
+            slug="20-pax",
+            price=Decimal("49999.00"),
             currency="INR",
-            description="Elevated crew package for six guests with 1 Ultra Premium Bottle Whiskey and 2 servings of main course per person.",
-            benefits=[
-                "1 Ultra Premium Bottle Whiskey",
-                "6 Shots",
-                "6 Starters",
-                "2 servings of main course per person*",
-            ],
-            total_allocated=50,
+            description="Exclusive ultra-VIP table for 20 guests (Only 2 available). Premium Whiskey + 1 Vodka Bottle.",
+            benefits=["4 Premium Whiskey Bottles / 25 Beers (500ml)", "1 Vodka Bottle", "20 Starters", "Unlimited Main Course"],
+            total_allocated=2,
             issued_quantity=0,
             status="active",
             sort_order=6,
-        ),
-        TicketCategory(
-            event_id=event.id,
-            name="Group of 10",
-            slug="group-of-10",
-            price=Decimal("19999.00"),
-            currency="INR",
-            description="Flagship ten-guest celebration table with 2 Ultra Premium Bottle Whiskey and 2 servings of main course per person.",
-            benefits=[
-                "2 Ultra Premium Bottle Whiskey",
-                "10 Shots",
-                "10 Starters",
-                "2 servings of main course per person*",
-            ],
-            total_allocated=25,
-            issued_quantity=0,
-            status="active",
-            sort_order=7,
         ),
     ]
     db.add_all(categories)
@@ -318,10 +290,10 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
 
     announcement = EventAnnouncement(
         event_id=event.id,
-        title="Early Bird & VIP Reservations Now Open",
+        title="Sound of Sands 3.0 — Passes Now Open",
         content=(
-            "Reach our concierge desk via Call or WhatsApp to reserve your New Year's Eve passes. "
-            "Doors open at 7:00 PM on 31 December 2026."
+            "Join us 7:30 PM onwards on 31 December 2026 at Marlin Cay Beach Resort. "
+            "Limited 20 Pax tables (only 2 available)."
         ),
         is_active=True,
     )

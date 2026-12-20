@@ -58,10 +58,10 @@ export function EventExperience({ event }: EventExperienceProps) {
     event.ticket_categories.forEach((c) => {
       init[c.id] = [
         "couple",
-        "trio",
-        "group-of-4",
-        "group-of-6",
-        "group-of-10",
+        "4-pax",
+        "6-pax",
+        "10-pax",
+        "20-pax",
       ].includes(c.slug)
         ? 1
         : 2;
@@ -137,7 +137,7 @@ export function EventExperience({ event }: EventExperienceProps) {
     }
     if (cat.remaining_quantity <= 15) {
       return {
-        label: `Limited — ${cat.remaining_quantity} Left`,
+        label: `Only ${cat.remaining_quantity} Available`,
         classes: "border-gold/60 bg-gold/15 text-gold-light",
         bookable: true,
       };
@@ -211,10 +211,10 @@ export function EventExperience({ event }: EventExperienceProps) {
               <div className="bg-obsidian/85 px-5 py-4">
                 <div className="flex items-center justify-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.24em] text-gold">
                   <Clock className="h-3.5 w-3.5" />
-                  Doors &amp; Finale
+                  Event Time
                 </div>
                 <p className="mt-1.5 text-sm font-semibold text-white">
-                  {formatTime12h(event.start_time)} – {formatTime12h(event.end_time)}
+                  {formatTime12h(event.start_time)} onwards
                 </p>
               </div>
               <div className="bg-obsidian/85 px-5 py-4">
@@ -429,10 +429,10 @@ export function EventExperience({ event }: EventExperienceProps) {
               const badge = getAvailabilityBadge(cat);
               const qty = quantities[cat.id] ?? 1;
               const isPremiumTier = [
-                "trio",
-                "group-of-4",
-                "group-of-6",
-                "group-of-10",
+                "4-pax",
+                "6-pax",
+                "10-pax",
+                "20-pax",
               ].includes(cat.slug);
 
               return (
@@ -609,35 +609,30 @@ export function EventExperience({ event }: EventExperienceProps) {
             })}
           </div>
 
-          <p className="mt-8 text-center text-xs tracking-wide text-silver-muted">
-            * Main course portions apply per individual guest. For pass reservations contact{" "}
-            <span className="font-mono text-silver">6301524134</span>,{" "}
-            <span className="font-mono text-silver">6304442542</span>,{" "}
-            <span className="font-mono text-silver">6304135338</span>.
-          </p>
-
-          <div className="mt-14">
-            <div className="mb-6 text-center">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.26em] text-gold">
-                Official Pass Rate Card
-              </span>
-            </div>
-            <div className="mx-auto grid max-w-4xl gap-6 md:grid-cols-2">
-              <div className="overflow-hidden rounded-2xl border border-gold/30 bg-obsidian/90 p-3 shadow-2xl">
-                <img
-                  src="/images/passes-individual.jpg"
-                  alt="Marlin Cay Official Passes — Normal, Stag, Couple, and Trio"
-                  className="w-full rounded-xl object-cover"
-                />
+          <div className="mt-10 mx-auto max-w-4xl rounded-2xl border border-gold/25 bg-obsidian/85 p-5 text-center">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-gold">
+              Beverage &amp; Bottle Specifications
+            </p>
+            <div className="mt-3 grid gap-2 text-xs text-silver sm:grid-cols-3">
+              <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5">
+                <span className="block text-[10px] uppercase tracking-widest text-silver-muted">All Beers</span>
+                <span className="mt-0.5 block font-semibold text-white">500ml</span>
               </div>
-              <div className="overflow-hidden rounded-2xl border border-gold/30 bg-obsidian/90 p-3 shadow-2xl">
-                <img
-                  src="/images/passes-group.jpg"
-                  alt="Marlin Cay Official Group Passes — Group of 4, Group of 6, and Group of 10"
-                  className="w-full rounded-xl object-cover"
-                />
+              <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5">
+                <span className="block text-[10px] uppercase tracking-widest text-silver-muted">Whiskey Bottles</span>
+                <span className="mt-0.5 block font-semibold text-white">Royal Stag / Blends Pride</span>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5">
+                <span className="block text-[10px] uppercase tracking-widest text-silver-muted">Premium Whiskey Bottles</span>
+                <span className="mt-0.5 block font-semibold text-white">Ballantine&rsquo;s / Jameson / Black Dog / Teacher&rsquo;s</span>
               </div>
             </div>
+            <p className="mt-3 text-xs text-silver-muted">
+              For pass reservations contact{" "}
+              <span className="font-mono text-silver">6304442542</span>,{" "}
+              <span className="font-mono text-silver">6301524134</span>,{" "}
+              <span className="font-mono text-silver">6304135338</span>.
+            </p>
           </div>
         </div>
       </section>
