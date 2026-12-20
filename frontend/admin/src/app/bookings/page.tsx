@@ -535,6 +535,7 @@ export default function ManualBookingsPage() {
     recipientPhone?: string,
     customNote?: string
   ) => {
+    setActionBusy("whatsapp");
     try {
       const log = await apiFetch<{ status: string; error_message?: string }>(
         "/notifications/whatsapp",
@@ -549,7 +550,7 @@ export default function ManualBookingsPage() {
           }),
         }
       );
-      await loadBookingLogs(bookingId);
+      void loadBookingLogs(bookingId);
       if (log.status === "failed") {
         const msg = `WhatsApp Cloud API failed: ${log.error_message || "Check provider config"}. Use "Download PDF & Open WhatsApp" below to send manually.`;
         setFeedback({ type: "err", msg });
@@ -563,6 +564,8 @@ export default function ManualBookingsPage() {
       const msg = err instanceof Error ? err.message : "WhatsApp request failed";
       setFeedback({ type: "err", msg });
       setDetailFeedback({ type: "err", msg });
+    } finally {
+      setActionBusy(null);
     }
   };
 
@@ -572,8 +575,9 @@ export default function ManualBookingsPage() {
     recipientEmail?: string,
     customNote?: string
   ) => {
+    setActionBusy("email");
     try {
-      const log = await apiFetch<{ status: string; error_message?: string }>(
+      const log = await apiFetch<{ status: string; error_message?: string; recipient?: string }>(
         "/notifications/email",
         {
           method: "POST",
@@ -585,13 +589,13 @@ export default function ManualBookingsPage() {
           }),
         }
       );
-      await loadBookingLogs(bookingId);
+      void loadBookingLogs(bookingId);
       if (log.status === "failed") {
-        const msg = `Email delivery failed: ${log.error_message || "Check SMTP/Resend config"}.`;
+        const msg = `Direct email failed: ${log.error_message || "Configure SMTP/Resend in .env / Vercel"} — or click "Download PDF & Open Mail" to send from your Mail app.`;
         setFeedback({ type: "err", msg });
         setDetailFeedback({ type: "err", msg });
       } else {
-        const msg = `Email notification status: ${log.status}`;
+        const msg = `Tickets PDF sent via email to ${log.recipient || recipientEmail || "customer"} (${log.status}).`;
         setFeedback({ type: "ok", msg });
         setDetailFeedback({ type: "ok", msg });
       }
@@ -599,6 +603,8 @@ export default function ManualBookingsPage() {
       const msg = err instanceof Error ? err.message : "Email request failed";
       setFeedback({ type: "err", msg });
       setDetailFeedback({ type: "err", msg });
+    } finally {
+      setActionBusy(null);
     }
   };
 
@@ -620,6 +626,15 @@ export default function ManualBookingsPage() {
     const subject = `Your Official Passes for ${b.event_name || "Marlin Cay"} — Ref ${b.booking_reference}`;
     const body = `Hello ${b.customer_name},\n\nYour booking is confirmed!\nBooking Reference: ${b.booking_reference}\nTickets (${b.tickets.length}): ${codes}\n\nPlease find your official QR ticket PDF attached.\n`;
     return `mailto:${b.customer_email || ""}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
+
+  const openMailAppWithPdf = async (b: BookingDetail) => {
+    try {
+      await downloadProtectedFile(`/bookings/${b.id}/pdf`, `${b.booking_reference}_tickets.pdf`);
+    } catch {
+      // still open Mail app even if PDF download failed
+    }
+    window.location.href = buildMailtoLink(b);
   };
 
   return (
@@ -1112,6 +1127,29 @@ export default function ManualBookingsPage() {
                       <MessageCircle className="h-3.5 w-3.5" />
                       WhatsApp API
                     </button>
+                    {detail.customer_email ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={actionBusy === "email"}
+                          onClick={() => handleSendEmail(detail.id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-60"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                          {actionBusy === "email"
+                            ? "Sending Email..."
+                            : `Send PDF to ${detail.customer_email}`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openMailAppWithPdf(detail)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold dark:border-white/15"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                          Download PDF &amp; Open Mail
+                        </button>
+                      </>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => {
@@ -1125,17 +1163,8 @@ export default function ManualBookingsPage() {
                       className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-400"
                     >
                       <Mail className="h-3.5 w-3.5" />
-                      Email (PDF)
+                      {detail.customer_email ? "Email (Custom)" : "Enter Email & Send PDF"}
                     </button>
-                    {detail.customer_email && (
-                      <a
-                        href={buildMailtoLink(detail)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold dark:border-white/15"
-                      >
-                        <Mail className="h-3.5 w-3.5" />
-                        Mail App
-                      </a>
-                    )}
                   </div>
                 </div>
               </div>
@@ -1195,17 +1224,36 @@ export default function ManualBookingsPage() {
                 <>
                   <button
                     type="button"
+                    disabled={actionBusy === "whatsapp"}
                     onClick={() => handleSendWhatsApp(detail.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-500"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-500 disabled:opacity-60"
                   >
-                    <MessageCircle className="h-3.5 w-3.5" /> Send WhatsApp
+                    <MessageCircle className="h-3.5 w-3.5" />{" "}
+                    {actionBusy === "whatsapp" ? "Sending..." : "Send WhatsApp"}
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleSendEmail(detail.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3.5 py-2 text-xs font-semibold text-sky-400"
+                    disabled={actionBusy === "email"}
+                    onClick={() => {
+                      if (detail.customer_email) {
+                        void handleSendEmail(detail.id);
+                      } else {
+                        setDeliveryForm({
+                          recipient: "",
+                          custom_note: "",
+                          ticket_id: "",
+                        });
+                        setDeliveryModal("email");
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3.5 py-2 text-xs font-semibold text-sky-400 disabled:opacity-60"
                   >
-                    <Mail className="h-3.5 w-3.5" /> Send Email
+                    <Mail className="h-3.5 w-3.5" />{" "}
+                    {actionBusy === "email"
+                      ? "Sending..."
+                      : detail.customer_email
+                      ? "Send Email"
+                      : "Send Email (Add Address)"}
                   </button>
                 </>
               )}

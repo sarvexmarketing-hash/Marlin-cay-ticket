@@ -214,13 +214,14 @@ def send_email_notification(
 
     mail_subject = subject or f"Your Official Passes for {event.name} — Ref {booking.booking_reference}"
     entry_instructions = event.entry_instructions or "Present your QR pass at the venue gate."
+    start_time_str = event.start_time.strftime("%I:%M %p").lstrip("0")
     body_text = (
         f"Dear {booking.customer_name},\n\n"
         f"Thank you for confirming your reservation with {event.organizer_name}.\n\n"
         f"Booking Reference: {booking.booking_reference}\n"
         f"Event: {event.name}\n"
         f"Date: {event.event_date.strftime('%A, %d %B %Y')}\n"
-        f"Time: {event.start_time.strftime('%I:%M %p')} – {event.end_time.strftime('%I:%M %p')}\n"
+        f"Time: {start_time_str} onwards\n"
         f"Venue: {event.venue_name}, {event.venue_address}, {event.city}\n\n"
         f"Entry Instructions:\n{entry_instructions}\n\n"
         + (f"Concierge Note:\n{custom_note}\n\n" if custom_note else "")
@@ -283,9 +284,14 @@ def send_email_notification(
         else:
             if not settings.SMTP_HOST:
                 raise RuntimeError("SMTP_HOST is not configured")
+            sender_addr = (
+                settings.SMTP_USERNAME
+                if settings.EMAIL_FROM_ADDRESS.endswith(".example.com") and settings.SMTP_USERNAME
+                else settings.EMAIL_FROM_ADDRESS
+            )
             msg = EmailMessage()
             msg["Subject"] = mail_subject
-            msg["From"] = f"{settings.EMAIL_FROM_NAME} <{settings.EMAIL_FROM_ADDRESS}>"
+            msg["From"] = f"{settings.EMAIL_FROM_NAME} <{sender_addr}>"
             msg["To"] = target_email
             msg.set_content(body_text)
             if attachment_bytes and attachment_name:
@@ -295,12 +301,18 @@ def send_email_notification(
                     subtype="pdf",
                     filename=attachment_name,
                 )
-            with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=20) as smtp:
-                if settings.SMTP_USE_TLS:
-                    smtp.starttls()
-                if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
-                    smtp.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
-                smtp.send_message(msg)
+            if settings.SMTP_PORT == 465:
+                with smtplib.SMTP_SSL(settings.SMTP_HOST, settings.SMTP_PORT, timeout=20) as smtp:
+                    if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
+                        smtp.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
+                    smtp.send_message(msg)
+            else:
+                with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=20) as smtp:
+                    if settings.SMTP_USE_TLS:
+                        smtp.starttls()
+                    if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
+                        smtp.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
+                    smtp.send_message(msg)
             log.status = "sent"
             log.sent_at = _utcnow()
     except Exception as exc:
