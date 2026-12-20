@@ -609,11 +609,11 @@ export function EventExperience({ event }: EventExperienceProps) {
             })}
           </div>
 
-          <div className="mt-10 mx-auto max-w-4xl rounded-2xl border border-gold/25 bg-obsidian/85 p-5 text-center">
+          <div className="mt-10 mx-auto max-w-5xl rounded-2xl border border-gold/25 bg-obsidian/85 p-5 text-center">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-gold">
-              Beverage &amp; Bottle Specifications
+              Beverage &amp; Table Policy
             </p>
-            <div className="mt-3 grid gap-2 text-xs text-silver sm:grid-cols-3">
+            <div className="mt-3 grid gap-2 text-xs text-silver sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5">
                 <span className="block text-[10px] uppercase tracking-widest text-silver-muted">All Beers</span>
                 <span className="mt-0.5 block font-semibold text-white">500ml</span>
@@ -625,6 +625,10 @@ export function EventExperience({ event }: EventExperienceProps) {
               <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5">
                 <span className="block text-[10px] uppercase tracking-widest text-silver-muted">Premium Whiskey Bottles</span>
                 <span className="mt-0.5 block font-semibold text-white">Ballantine&rsquo;s / Jameson / Black Dog / Teacher&rsquo;s</span>
+              </div>
+              <div className="rounded-xl border border-gold/30 bg-white/[0.04] px-3 py-2.5">
+                <span className="block text-[10px] uppercase tracking-widest text-gold">Tables</span>
+                <span className="mt-0.5 block font-semibold text-white">First come, first serve</span>
               </div>
             </div>
             <p className="mt-3 text-xs text-silver-muted">

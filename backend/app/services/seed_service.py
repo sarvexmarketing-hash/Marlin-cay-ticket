@@ -174,6 +174,7 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
         ),
         entry_instructions=(
             "• Arrive 30 minutes prior to your preferred set.\n"
+            "• Tables: First come, first serve.\n"
             "• Keep your PDF ticket brightness high on your phone or carry a clear printed copy.\n"
             "• Do not share your QR code publicly; each code works once."
         ),
