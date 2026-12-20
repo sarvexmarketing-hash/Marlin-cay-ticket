@@ -122,12 +122,38 @@ export default function PassEnquiriesPage() {
     setSavingId(id);
     setFeedback(null);
     try {
-      await apiFetch(`/enquiries/${id}`, {
+      const updated = await apiFetch<PassEnquiryItem>(`/enquiries/${id}`, {
         method: "PATCH",
         body: JSON.stringify(payload),
       });
+      setData((prev) => {
+        const nextItems = prev.items.map((x) => (x.id === id ? updated : x));
+        const prevItem = prev.items.find((x) => x.id === id);
+        let newCount = prev.new_count;
+        let contactedCount = prev.contacted_count;
+        let convertedCount = prev.converted_count;
+        let closedCount = prev.closed_count;
+        if (prevItem && prevItem.status !== updated.status) {
+          if (prevItem.status === "new") newCount = Math.max(0, newCount - 1);
+          if (prevItem.status === "contacted") contactedCount = Math.max(0, contactedCount - 1);
+          if (prevItem.status === "converted") convertedCount = Math.max(0, convertedCount - 1);
+          if (prevItem.status === "closed") closedCount = Math.max(0, closedCount - 1);
+
+          if (updated.status === "new") newCount += 1;
+          if (updated.status === "contacted") contactedCount += 1;
+          if (updated.status === "converted") convertedCount += 1;
+          if (updated.status === "closed") closedCount += 1;
+        }
+        return {
+          ...prev,
+          items: statusFilter ? nextItems.filter((x) => x.status === statusFilter) : nextItems,
+          new_count: newCount,
+          contacted_count: contactedCount,
+          converted_count: convertedCount,
+          closed_count: closedCount,
+        };
+      });
       setFeedback({ type: "ok", msg: "Enquiry updated." });
-      await loadEnquiries();
     } catch (err) {
       setFeedback({
         type: "err",

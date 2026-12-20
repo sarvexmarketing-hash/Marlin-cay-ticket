@@ -37,14 +37,25 @@ def _generate_booking_reference(db: Session) -> str:
     return f"EVT-{year}-{int(seq_val):04d}"
 
 
-def _generate_ticket_code(db: Session) -> str:
+def _generate_ticket_codes(db: Session, count: int) -> List[str]:
+    """Generate `count` unique ticket codes using a single batch collision check."""
     year = _utcnow().year
-    for _ in range(20):
-        code = f"TKT-{year}-{secrets.token_hex(4).upper()}"
-        exists = db.scalar(select(Ticket.id).where(Ticket.ticket_code == code))
-        if not exists:
-            return code
-    return f"TKT-{year}-{secrets.token_hex(6).upper()}"
+    codes: List[str] = []
+    seen: set[str] = set()
+    while len(codes) < count:
+        batch = []
+        while len(batch) < (count - len(codes)):
+            candidate = f"TKT-{year}-{secrets.token_hex(4).upper()}"
+            if candidate not in seen:
+                seen.add(candidate)
+                batch.append(candidate)
+        existing = set(
+            db.scalars(select(Ticket.ticket_code).where(Ticket.ticket_code.in_(batch))).all()
+        )
+        for candidate in batch:
+            if candidate not in existing:
+                codes.append(candidate)
+    return codes
 
 
 def _issue_tickets_for_booking(
@@ -53,6 +64,7 @@ def _issue_tickets_for_booking(
     event: Event,
     actor: User,
     attendee_names: Optional[List[str]] = None,
+    locked_cats: Optional[Dict[uuid.UUID, TicketCategory]] = None,
 ) -> List[Ticket]:
     """
     Lock ticket categories in deterministic order, verify inventory,
@@ -63,15 +75,18 @@ def _issue_tickets_for_booking(
     if event.status in ("issuance_closed", "archived"):
         raise ConflictError(f"Ticket issuance is closed for event '{event.name}' (status: {event.status})")
 
-    # Lock categories in sorted UUID order to prevent deadlocks
     cat_ids = sorted({item.category_id for item in booking.items})
-    locked_cats: Dict[uuid.UUID, TicketCategory] = {}
-    for cid in cat_ids:
-        cat = db.scalar(
+    if locked_cats is None:
+        cats_list = db.scalars(
             select(TicketCategory)
-            .where(TicketCategory.id == cid, TicketCategory.deleted_at.is_(None))
+            .where(TicketCategory.id.in_(cat_ids), TicketCategory.deleted_at.is_(None))
+            .order_by(TicketCategory.id)
             .with_for_update()
-        )
+        ).all()
+        locked_cats = {c.id: c for c in cats_list}
+
+    for cid in cat_ids:
+        cat = locked_cats.get(cid)
         if not cat or cat.event_id != event.id:
             raise NotFoundError(f"Ticket category {cid} not found for this event")
         if cat.status != "active":
@@ -80,7 +95,6 @@ def _issue_tickets_for_booking(
             raise ConflictError(f"Sales window for '{cat.name}' has not started yet")
         if cat.sales_end_at and now > cat.sales_end_at:
             raise ConflictError(f"Sales window for '{cat.name}' has ended")
-        locked_cats[cid] = cat
 
     # Aggregate requested quantities per category
     qty_by_cat: Dict[uuid.UUID, int] = {}
@@ -109,6 +123,10 @@ def _issue_tickets_for_booking(
                 f"Insufficient inventory for '{cat.name}': requested {req_qty}, remaining {remaining}"
             )
 
+    # Generate all unique ticket codes in one DB round-trip
+    ticket_codes = _generate_ticket_codes(db, total_requested)
+    code_idx = 0
+
     # Update inventory and create individual tickets
     created_tickets: List[Ticket] = []
     name_idx = 0
@@ -126,7 +144,7 @@ def _issue_tickets_for_booking(
 
             _, token_hash, encrypted_token = generate_qr_token()
             ticket = Ticket(
-                ticket_code=_generate_ticket_code(db),
+                ticket_code=ticket_codes[code_idx],
                 booking_id=booking.id,
                 booking_item_id=item.id,
                 event_id=event.id,
@@ -138,12 +156,15 @@ def _issue_tickets_for_booking(
                 status="active",
                 issued_at=now,
             )
+            ticket.category = cat
+            code_idx += 1
             db.add(ticket)
             created_tickets.append(ticket)
 
     booking.status = "confirmed"
     booking.confirmed_by_id = actor.id
     booking.confirmed_at = now
+    booking.tickets = created_tickets
     db.flush()
     return created_tickets
 
@@ -166,21 +187,23 @@ def create_manual_booking(
         raise ConflictError(f"Cannot create booking: event is '{event.status}'")
 
     # Lock categories in sorted order BEFORE inserting booking_items to avoid FOR KEY SHARE -> FOR UPDATE deadlocks
-    subtotal = Decimal("0.00")
-    cat_cache: Dict[uuid.UUID, TicketCategory] = {}
-    for cid in sorted({item.category_id for item in payload.items}):
-        cat = db.scalar(
-            select(TicketCategory)
-            .where(
-                TicketCategory.id == cid,
-                TicketCategory.event_id == event.id,
-                TicketCategory.deleted_at.is_(None),
-            )
-            .with_for_update()
+    cat_ids = sorted({item.category_id for item in payload.items})
+    cats_list = db.scalars(
+        select(TicketCategory)
+        .where(
+            TicketCategory.id.in_(cat_ids),
+            TicketCategory.event_id == event.id,
+            TicketCategory.deleted_at.is_(None),
         )
-        if not cat:
+        .order_by(TicketCategory.id)
+        .with_for_update()
+    ).all()
+    cat_cache: Dict[uuid.UUID, TicketCategory] = {c.id: c for c in cats_list}
+    for cid in cat_ids:
+        if cid not in cat_cache:
             raise NotFoundError(f"Ticket category {cid} not found for event")
-        cat_cache[cat.id] = cat
+
+    subtotal = Decimal("0.00")
 
     for item_in in payload.items:
         cat = cat_cache[item_in.category_id]
@@ -234,6 +257,7 @@ def create_manual_booking(
     db.add(booking)
     db.flush()
 
+    created_items: List[BookingItem] = []
     for item_in in payload.items:
         cat = cat_cache[item_in.category_id]
         unit_price = Decimal("0.00") if is_comp else cat.price
@@ -244,9 +268,13 @@ def create_manual_booking(
             unit_price=unit_price,
             total_price=unit_price * item_in.quantity,
         )
+        b_item.category = cat
         db.add(b_item)
+        created_items.append(b_item)
     db.flush()
-    db.refresh(booking)
+    booking.event = event
+    booking.items = created_items
+    booking.tickets = []
 
     if paid_amount > 0:
         payment = Payment(
@@ -260,6 +288,9 @@ def create_manual_booking(
             paid_at=_utcnow(),
         )
         db.add(payment)
+        booking.payments = [payment]
+    else:
+        booking.payments = []
 
     if payload.confirm_immediately and can_confirm:
         _issue_tickets_for_booking(
@@ -268,6 +299,7 @@ def create_manual_booking(
             event,
             actor,
             attendee_names=payload.attendee_names,
+            locked_cats=cat_cache,
         )
 
     record_audit_log(

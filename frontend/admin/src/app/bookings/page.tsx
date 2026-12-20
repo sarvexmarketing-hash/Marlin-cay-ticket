@@ -121,6 +121,8 @@ export default function ManualBookingsPage() {
   // Modals
   const [mounted, setMounted] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [submittingCreate, setSubmittingCreate] = useState(false);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [detail, setDetail] = useState<BookingDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [loadingQrId, setLoadingQrId] = useState<string | null>(null);
@@ -251,9 +253,20 @@ export default function ManualBookingsPage() {
     setEditModal(true);
   };
 
+  const upsertBookingInList = useCallback((b: BookingDetail) => {
+    setBookings((prev) => {
+      const idx = prev.findIndex((x) => x.id === b.id);
+      if (idx === -1) return [b, ...prev];
+      const next = [...prev];
+      next[idx] = b;
+      return next;
+    });
+  }, []);
+
   const handleUpdateCustomer = async (e: FormEvent) => {
     e.preventDefault();
     if (!detail) return;
+    setActionBusy("edit");
     try {
       const updated = await apiFetch<BookingDetail>(`/bookings/${detail.id}`, {
         method: "PATCH",
@@ -266,11 +279,14 @@ export default function ManualBookingsPage() {
         }),
       });
       setDetail(updated);
+      upsertBookingInList(updated);
       setEditModal(false);
       setFeedback({ type: "ok", msg: "Customer information updated." });
-      await loadData();
+      void loadData();
     } catch (err) {
       setFeedback({ type: "err", msg: err instanceof Error ? err.message : "Update failed" });
+    } finally {
+      setActionBusy(null);
     }
   };
 
@@ -335,6 +351,8 @@ export default function ManualBookingsPage() {
 
   const handleCreateBooking = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingCreate) return;
+    setSubmittingCreate(true);
     try {
       const attendeeNames = form.attendee_names_raw
         .split("\n")
@@ -364,107 +382,130 @@ export default function ManualBookingsPage() {
           attendee_names: attendeeNames.length > 0 ? attendeeNames : null,
         }),
       });
+
+      const baseMsg = `Booking ${created.booking_reference} created with ${created.tickets.length} individual QR pass(es).`;
       setShowCreateModal(false);
-      setDetailFeedback(null);
+      setBookingLogs([]);
       setDetail(created);
-      if (linkedEnquiryId) {
-        await apiFetch(`/enquiries/${linkedEnquiryId}`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            status: "converted",
-            staff_notes: `Converted to booking ${created.booking_reference}`,
-          }),
-        }).catch(() => {});
-        setLinkedEnquiryId(null);
-      }
-      const notes: string[] = [
-        `Booking ${created.booking_reference} created with ${created.tickets.length} individual QR pass(es).`,
-      ];
+      upsertBookingInList(created);
+      setDetailFeedback({ type: "ok", msg: baseMsg });
+      setFeedback({ type: "ok", msg: baseMsg });
 
-      if (created.tickets.length > 0 && sendEmailAfter && created.customer_email) {
-        const emLog = await apiFetch<BookingNotification>("/notifications/email", {
-          method: "POST",
-          body: JSON.stringify({ booking_id: created.id }),
-        }).catch(() => null);
-        if (emLog) {
-          notes.push(`Email: ${emLog.status}${emLog.error_message ? ` (${emLog.error_message})` : ""}`);
-        }
-      }
-      if (created.tickets.length > 0 && sendWhatsappAfter) {
-        const waLog = await apiFetch<BookingNotification>("/notifications/whatsapp", {
-          method: "POST",
-          body: JSON.stringify({ booking_id: created.id, message_type: "ticket_delivery" }),
-        }).catch(() => null);
-        if (waLog) {
-          notes.push(`WhatsApp: ${waLog.status}${waLog.error_message ? ` (${waLog.error_message})` : ""}`);
-        }
-      }
+      const pendingEnquiryId = linkedEnquiryId;
+      if (pendingEnquiryId) setLinkedEnquiryId(null);
 
-      setDetailFeedback({ type: "ok", msg: notes.join(" • ") });
-      setFeedback({ type: "ok", msg: notes[0] });
-      await loadBookingLogs(created.id);
-      await loadData();
+      // Run follow-ups in background so the created passes appear instantly
+      void (async () => {
+        const extraNotes: string[] = [baseMsg];
+        if (pendingEnquiryId) {
+          await apiFetch(`/enquiries/${pendingEnquiryId}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              status: "converted",
+              staff_notes: `Converted to booking ${created.booking_reference}`,
+            }),
+          }).catch(() => {});
+        }
+        if (created.tickets.length > 0 && sendEmailAfter && created.customer_email) {
+          const emLog = await apiFetch<BookingNotification>("/notifications/email", {
+            method: "POST",
+            body: JSON.stringify({ booking_id: created.id }),
+          }).catch(() => null);
+          if (emLog) {
+            extraNotes.push(`Email: ${emLog.status}${emLog.error_message ? ` (${emLog.error_message})` : ""}`);
+          }
+        }
+        if (created.tickets.length > 0 && sendWhatsappAfter) {
+          const waLog = await apiFetch<BookingNotification>("/notifications/whatsapp", {
+            method: "POST",
+            body: JSON.stringify({ booking_id: created.id, message_type: "ticket_delivery" }),
+          }).catch(() => null);
+          if (waLog) {
+            extraNotes.push(`WhatsApp: ${waLog.status}${waLog.error_message ? ` (${waLog.error_message})` : ""}`);
+          }
+        }
+        if (extraNotes.length > 1) {
+          setDetailFeedback({ type: "ok", msg: extraNotes.join(" • ") });
+          await loadBookingLogs(created.id);
+        }
+        void loadData();
+      })();
     } catch (err) {
       setFeedback({ type: "err", msg: err instanceof Error ? err.message : "Booking creation failed" });
+    } finally {
+      setSubmittingCreate(false);
     }
   };
 
   const handleRecordPayment = async (e: FormEvent) => {
     e.preventDefault();
     if (!detail) return;
+    setActionBusy("payment");
     try {
       const updated = await apiFetch<BookingDetail>(`/bookings/${detail.id}/payments`, {
         method: "POST",
         body: JSON.stringify(payForm),
       });
       setDetail(updated);
+      upsertBookingInList(updated);
       setPaymentModal(false);
       setPayForm({ amount: "", payment_method: "upi", reference_number: "", notes: "" });
       setFeedback({ type: "ok", msg: "Payment recorded." });
-      await loadData();
+      void loadData();
     } catch (err) {
       setFeedback({ type: "err", msg: err instanceof Error ? err.message : "Payment failed" });
+    } finally {
+      setActionBusy(null);
     }
   };
 
   const handleConfirmPending = async () => {
     if (!detail) return;
+    setActionBusy("confirm");
     try {
       const updated = await apiFetch<BookingDetail>(`/bookings/${detail.id}/confirm`, {
         method: "POST",
       });
       setDetail(updated);
+      upsertBookingInList(updated);
       setFeedback({
         type: "ok",
         msg: `Booking confirmed and ${updated.tickets.length} QR tickets issued.`,
       });
-      await loadData();
+      void loadData();
     } catch (err) {
       setFeedback({ type: "err", msg: err instanceof Error ? err.message : "Confirmation failed" });
+    } finally {
+      setActionBusy(null);
     }
   };
 
   const handleCancelBooking = async (e: FormEvent) => {
     e.preventDefault();
     if (!detail) return;
+    setActionBusy("cancel");
     try {
       const updated = await apiFetch<BookingDetail>(`/bookings/${detail.id}/cancel`, {
         method: "POST",
         body: JSON.stringify({ reason: cancelReason }),
       });
       setDetail(updated);
+      upsertBookingInList(updated);
       setCancelModal(false);
       setCancelReason("");
       setFeedback({ type: "ok", msg: "Booking cancelled and unused tickets invalidated." });
-      await loadData();
+      void loadData();
     } catch (err) {
       setFeedback({ type: "err", msg: err instanceof Error ? err.message : "Cancellation failed" });
+    } finally {
+      setActionBusy(null);
     }
   };
 
   const handleRefundBooking = async (e: FormEvent) => {
     e.preventDefault();
     if (!detail) return;
+    setActionBusy("refund");
     try {
       const updated = await apiFetch<BookingDetail>(`/bookings/${detail.id}/refund`, {
         method: "POST",
@@ -477,11 +518,14 @@ export default function ManualBookingsPage() {
         }),
       });
       setDetail(updated);
+      upsertBookingInList(updated);
       setRefundModal(false);
       setFeedback({ type: "ok", msg: "Refund processed." });
-      await loadData();
+      void loadData();
     } catch (err) {
       setFeedback({ type: "err", msg: err instanceof Error ? err.message : "Refund failed" });
+    } finally {
+      setActionBusy(null);
     }
   };
 
@@ -972,9 +1016,11 @@ export default function ManualBookingsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-brand-500 px-5 py-2 text-sm font-semibold text-slate-950"
+                  disabled={submittingCreate}
+                  className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-5 py-2 text-sm font-semibold text-slate-950 disabled:opacity-60"
                 >
-                  Create Booking
+                  {submittingCreate && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
+                  {submittingCreate ? "Creating Passes..." : "Create Booking"}
                 </button>
               </div>
             </form>
@@ -1109,10 +1155,12 @@ export default function ManualBookingsPage() {
               {detail.status === "pending" && hasPermission("bookings:confirm") && (
                 <button
                   type="button"
+                  disabled={actionBusy === "confirm"}
                   onClick={handleConfirmPending}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 disabled:opacity-60"
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Confirm &amp; Issue QR Tickets
+                  <CheckCircle2 className="h-3.5 w-3.5" />{" "}
+                  {actionBusy === "confirm" ? "Confirming..." : "Confirm & Issue QR Tickets"}
                 </button>
               )}
               {detail.tickets.length > 0 && hasPermission("tickets:download") && (
@@ -1440,9 +1488,9 @@ export default function ManualBookingsPage() {
       )}
 
       {/* Custom Email / WhatsApp Delivery Modal */}
-      {deliveryModal && detail && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white p-6 dark:bg-[#121620]">
+      {mounted && deliveryModal && detail && createPortal(
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white p-6 text-slate-900 shadow-2xl dark:bg-[#121620] dark:text-white">
             <div className="flex items-center justify-between">
               <h4 className="text-base font-bold">
                 {deliveryModal === "whatsapp"
@@ -1544,7 +1592,8 @@ export default function ManualBookingsPage() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* QR Preview Modal */}
@@ -1581,9 +1630,9 @@ export default function ManualBookingsPage() {
       )}
 
       {/* Edit Customer Info Modal */}
-      {editModal && detail && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white p-6 dark:bg-[#121620]">
+      {mounted && editModal && detail && createPortal(
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white p-6 text-slate-900 shadow-2xl dark:bg-[#121620] dark:text-white">
             <h4 className="text-base font-bold">Edit Customer Details</h4>
             <form onSubmit={handleUpdateCustomer} className="mt-4 space-y-3">
               <input
@@ -1630,20 +1679,22 @@ export default function ManualBookingsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-brand-500 px-4 py-2 text-xs font-semibold text-slate-950"
+                  disabled={actionBusy === "edit"}
+                  className="rounded-xl bg-brand-500 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-60"
                 >
-                  Save Changes
+                  {actionBusy === "edit" ? "Saving..." : "Save Changes"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Record Payment Modal */}
-      {paymentModal && detail && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white p-6 dark:bg-[#121620]">
+      {mounted && paymentModal && detail && createPortal(
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white p-6 text-slate-900 shadow-2xl dark:bg-[#121620] dark:text-white">
             <h4 className="text-base font-bold">Record Payment</h4>
             <form onSubmit={handleRecordPayment} className="mt-4 space-y-3">
               <input
@@ -1682,20 +1733,22 @@ export default function ManualBookingsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-brand-500 px-4 py-2 text-xs font-semibold text-slate-950"
+                  disabled={actionBusy === "payment"}
+                  className="rounded-xl bg-brand-500 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-60"
                 >
-                  Save Payment
+                  {actionBusy === "payment" ? "Saving..." : "Save Payment"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Cancel Confirmation Modal */}
-      {cancelModal && detail && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white p-6 dark:bg-[#121620]">
+      {mounted && cancelModal && detail && createPortal(
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white p-6 text-slate-900 shadow-2xl dark:bg-[#121620] dark:text-white">
             <h4 className="text-base font-bold text-rose-500">Cancel Booking {detail.booking_reference}?</h4>
             <p className="mt-1 text-xs text-slate-500">
               All unused active QR passes will immediately become invalid and capacity will return to inventory.
@@ -1719,20 +1772,22 @@ export default function ManualBookingsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white"
+                  disabled={actionBusy === "cancel"}
+                  className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white disabled:opacity-60"
                 >
-                  Confirm Cancellation
+                  {actionBusy === "cancel" ? "Cancelling..." : "Confirm Cancellation"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Refund Modal */}
-      {refundModal && detail && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white p-6 dark:bg-[#121620]">
+      {mounted && refundModal && detail && createPortal(
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white p-6 text-slate-900 shadow-2xl dark:bg-[#121620] dark:text-white">
             <h4 className="text-base font-bold text-amber-500">Refund Booking {detail.booking_reference}</h4>
             <form onSubmit={handleRefundBooking} className="mt-4 space-y-3">
               <input
@@ -1781,14 +1836,16 @@ export default function ManualBookingsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950"
+                  disabled={actionBusy === "refund"}
+                  className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-60"
                 >
-                  Process Refund
+                  {actionBusy === "refund" ? "Processing..." : "Process Refund"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </AdminShell>
   );

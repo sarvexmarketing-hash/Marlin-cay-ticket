@@ -181,8 +181,7 @@ def create_booking_endpoint(
         user_agent=ua,
     )
     db.commit()
-    loaded = _load_booking(db, booking.id)
-    return _to_booking_detail(loaded)  # type: ignore[arg-type]
+    return _to_booking_detail(booking)
 
 
 @router.get("/bookings/{booking_id}", response_model=BookingDetailOut)
