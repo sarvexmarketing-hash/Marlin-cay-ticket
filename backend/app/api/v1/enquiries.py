@@ -134,6 +134,7 @@ def list_pass_enquiries(
             or_(
                 PassEnquiry.customer_name.ilike(term),
                 PassEnquiry.customer_phone.ilike(term),
+                PassEnquiry.customer_email.ilike(term),
                 PassEnquiry.preferred_category.ilike(term),
                 PassEnquiry.notes.ilike(term),
             )

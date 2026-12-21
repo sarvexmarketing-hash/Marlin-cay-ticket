@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  AlertCircle,
   Check,
+  CheckCircle2,
   Copy,
   Download,
   ExternalLink,
+  Loader2,
   MessageCircle,
   Minus,
   Plus,
@@ -50,9 +53,12 @@ export function BookNowModal({
   const [quantity, setQuantity] = useState(1);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
   const [utrRef, setUtrRef] = useState("");
   const [copiedUpi, setCopiedUpi] = useState(false);
-  const [loggedNote, setLoggedNote] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submittedWhatsappUrl, setSubmittedWhatsappUrl] = useState<string | null>(null);
 
   const bookableCats = categories.filter(
     (c) => c.status === "active" && c.remaining_quantity > 0
@@ -68,7 +74,8 @@ export function BookNowModal({
       bookableCats.find((c) => c.id === initialCategoryId) || bookableCats[0];
     setCategoryId(defaultCat?.id || "");
     setQuantity(Math.max(1, initialQuantity || 1));
-    setLoggedNote(false);
+    setFormError(null);
+    setSubmittedWhatsappUrl(null);
   }, [open, initialCategoryId, initialQuantity]);
 
   if (!open || !mounted) return null;
@@ -87,21 +94,26 @@ export function BookNowModal({
     totalAmount > 0 ? `&am=${totalAmount.toFixed(2)}` : ""
   }&tn=${encodeURIComponent(`${eventName} - ${selectedCat?.name || "Pass"} x${quantity}`)}`;
 
-  const whatsappText = [
-    `Hello Marlin Cay Team,`,
-    `I am booking ${quantity} x ${selectedCat?.name || "Event"} pass(es) for *${eventName}*.`,
-    totalAmount > 0 ? `Total Paid: ${formatCurrency(totalAmount, selectedCat?.currency || "INR")}` : "",
-    customerName.trim() ? `Name: ${customerName.trim()}` : "",
-    customerPhone.trim() ? `Mobile: ${customerPhone.trim()}` : "",
-    utrRef.trim() ? `UPI Ref / UTR: ${utrRef.trim()}` : "",
-    `I have completed the payment to the ${MERCHANT_NAME} QR code and am attaching my payment screenshot here. Please verify and send my entry tickets on WhatsApp.`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const buildWhatsappHref = (name: string, phone: string, email: string, utr: string) => {
+    const whatsappText = [
+      `Hello Marlin Cay Team,`,
+      `I am booking ${quantity} x ${selectedCat?.name || "Event"} pass(es) for *${eventName}*.`,
+      totalAmount > 0
+        ? `Amount Paid: ${formatCurrency(totalAmount, selectedCat?.currency || "INR")}`
+        : "",
+      `Name: ${name}`,
+      `WhatsApp Number: ${phone}`,
+      `Email: ${email}`,
+      `UTR / Transaction Ref: ${utr}`,
+      `I have completed the payment to the ${MERCHANT_NAME} QR code and am attaching my payment screenshot here. Please verify and send my entry tickets on WhatsApp.`,
+    ]
+      .filter(Boolean)
+      .join("\n");
 
-  const whatsappHref = `https://wa.me/${PAYMENT_WHATSAPP_NUMBER}?text=${encodeURIComponent(
-    whatsappText
-  )}`;
+    return `https://wa.me/${PAYMENT_WHATSAPP_NUMBER}?text=${encodeURIComponent(
+      whatsappText
+    )}`;
+  };
 
   const handleCopyUpi = async () => {
     try {
@@ -113,23 +125,57 @@ export function BookNowModal({
     }
   };
 
-  const handleSendWhatsAppProof = () => {
-    // Also record lead in Admin Pass Enquiries if visitor shared name & phone
-    if (customerName.trim().length >= 2 && customerPhone.trim().length >= 7 && !loggedNote) {
-      setLoggedNote(true);
-      void submitPassEnquiry({
-        event_id: eventId,
-        ticket_category_id: selectedCat?.id || null,
-        preferred_category: selectedCat?.name || "Pass Booking",
-        requested_quantity: quantity,
-        customer_name: customerName.trim(),
-        customer_phone: customerPhone.trim(),
-        notes: `Book Now UPI QR Payment submitted (${formatCurrency(
-          totalAmount,
-          selectedCat?.currency || "INR"
-        )})${utrRef.trim() ? ` | UTR: ${utrRef.trim()}` : ""} — customer sending screenshot to WhatsApp ${PAYMENT_WHATSAPP_DISPLAY}.`,
-      });
+  const handleSubmitProof = async (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    const cleanName = customerName.trim();
+    const cleanPhone = customerPhone.trim();
+    const phoneDigits = cleanPhone.replace(/[^\d]/g, "");
+    const cleanEmail = customerEmail.trim();
+    const cleanUtr = utrRef.trim();
+
+    if (cleanName.length < 2) {
+      setFormError("Please enter your full name for the ticket.");
+      return;
     }
+    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+      setFormError("Please enter a valid WhatsApp mobile number.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setFormError("Please enter a valid email address.");
+      return;
+    }
+    if (cleanUtr.length < 6) {
+      setFormError("Please enter your UPI Reference / UTR number (minimum 6 characters).");
+      return;
+    }
+
+    setSubmitting(true);
+    const res = await submitPassEnquiry({
+      event_id: eventId,
+      ticket_category_id: selectedCat?.id || null,
+      preferred_category: selectedCat?.name || "Pass Booking",
+      requested_quantity: quantity,
+      customer_name: cleanName,
+      customer_phone: cleanPhone,
+      customer_email: cleanEmail,
+      notes: `[UPI PAYMENT SUBMITTED] UTR: ${cleanUtr} | Amount: ${formatCurrency(
+        totalAmount,
+        selectedCat?.currency || "INR"
+      )} | Pass: ${selectedCat?.name || "Pass"} x ${quantity}`,
+    });
+    setSubmitting(false);
+
+    if (res.error) {
+      setFormError(res.error);
+      return;
+    }
+
+    const waUrl = buildWhatsappHref(cleanName, cleanPhone, cleanEmail, cleanUtr);
+    setSubmittedWhatsappUrl(waUrl);
+    window.open(waUrl, "_blank", "noopener,noreferrer");
   };
 
   return createPortal(
@@ -223,124 +269,197 @@ export function BookNowModal({
             </div>
           </div>
 
-          {/* Right: Tier Selection, Total & WhatsApp Confirmation */}
-          <div className="flex flex-col justify-between space-y-4 md:col-span-7">
-            <div className="space-y-3.5">
-              <div>
-                <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.16em] text-silver-muted">
-                  1. Select Pass Tier &amp; Quantity
-                </label>
-                <div className="grid gap-2.5 sm:grid-cols-3">
-                  <select
-                    value={selectedCat?.id || ""}
-                    onChange={(e) => {
-                      setCategoryId(e.target.value);
-                      setQuantity(1);
-                    }}
-                    className="rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 text-sm text-white focus:border-gold focus:outline-none sm:col-span-2"
-                  >
-                    {bookableCats.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} — {formatCurrency(c.price, c.currency)}
-                      </option>
-                    ))}
-                  </select>
+          {/* Right: Tier Selection, Mandatory Details & WhatsApp Confirmation */}
+          <div className="flex flex-col justify-between md:col-span-7">
+            {submittedWhatsappUrl ? (
+              <div className="my-auto space-y-4 rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-6 text-center">
+                <CheckCircle2 className="mx-auto h-11 w-11 text-emerald-300" />
+                <h4 className="font-display text-lg font-bold uppercase tracking-wider text-white">
+                  Payment Submitted to Desk
+                </h4>
+                <p className="text-xs leading-relaxed text-emerald-100/90">
+                  Your details (Name, WhatsApp, Email &amp; UTR <span className="font-mono font-bold text-white">{utrRef.trim()}</span>) are now recorded in the Marlin Cay Admin Portal. Send your payment screenshot in WhatsApp so we can issue and send your QR tickets.
+                </p>
+                <a
+                  href={submittedWhatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-slate-300 via-white to-slate-200 px-5 py-3.5 text-xs font-bold uppercase tracking-[0.16em] text-obsidian transition hover:brightness-105"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Open WhatsApp ({PAYMENT_WHATSAPP_DISPLAY})
+                </a>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-full rounded-full border border-white/15 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-silver hover:text-white"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmitProof} className="space-y-3.5">
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.16em] text-silver-muted">
+                    1. Select Pass Tier &amp; Quantity
+                  </label>
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    <select
+                      value={selectedCat?.id || ""}
+                      onChange={(e) => {
+                        setCategoryId(e.target.value);
+                        setQuantity(1);
+                      }}
+                      className="rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 text-sm text-white focus:border-gold focus:outline-none sm:col-span-2"
+                    >
+                      {bookableCats.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} — {formatCurrency(c.price, c.currency)}
+                        </option>
+                      ))}
+                    </select>
 
-                  <div className="flex items-center justify-between rounded-xl border border-white/15 bg-obsidian px-3 py-2">
-                    <button
-                      type="button"
-                      onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                      className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10"
-                      aria-label="Decrease passes"
-                    >
-                      <Minus className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="font-mono text-sm font-bold text-white">
-                      {quantity}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
-                      className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10"
-                      aria-label="Increase passes"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center justify-between rounded-xl border border-white/15 bg-obsidian px-3 py-2">
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                        className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10"
+                        aria-label="Decrease passes"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="font-mono text-sm font-bold text-white">
+                        {quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
+                        className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10"
+                        aria-label="Increase passes"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex items-center justify-between rounded-2xl border border-gold/30 bg-obsidian px-4 py-3">
-                <div>
-                  <span className="block text-[10px] uppercase tracking-[0.2em] text-silver-muted">
-                    Amount to Pay via QR
-                  </span>
-                  <span className="text-xs text-silver">
-                    {quantity} × {selectedCat?.name || "Pass"}
+                <div className="flex items-center justify-between rounded-2xl border border-gold/30 bg-obsidian px-4 py-3">
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-[0.2em] text-silver-muted">
+                      Amount to Pay via QR
+                    </span>
+                    <span className="text-xs text-silver">
+                      {quantity} × {selectedCat?.name || "Pass"}
+                    </span>
+                  </div>
+                  <span className="font-display text-2xl font-bold text-gold-light">
+                    {formatCurrency(totalAmount, selectedCat?.currency || "INR")}
                   </span>
                 </div>
-                <span className="font-display text-2xl font-bold text-gold-light">
-                  {formatCurrency(totalAmount, selectedCat?.currency || "INR")}
-                </span>
-              </div>
 
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <input
-                  type="text"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Your Full Name (optional)"
-                  className="rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 text-xs text-white placeholder-silver-muted/60 focus:border-gold focus:outline-none"
-                />
-                <input
-                  type="tel"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="Your WhatsApp Number (optional)"
-                  className="rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 text-xs text-white placeholder-silver-muted/60 focus:border-gold focus:outline-none"
-                />
-              </div>
+                <div>
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-silver-muted">
+                    2. Enter Your Details &amp; Paid UTR Number *
+                  </p>
+                  {formError && (
+                    <div className="mb-2.5 flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                      <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+                      <span>{formError}</span>
+                    </div>
+                  )}
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-silver">
+                        Full Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        placeholder="Name on ticket"
+                        className="w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 text-xs text-white placeholder-silver-muted/60 focus:border-gold focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-silver">
+                        WhatsApp Number *
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        minLength={7}
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        placeholder="e.g. 9876543210"
+                        className="w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 text-xs text-white placeholder-silver-muted/60 focus:border-gold focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-silver">
+                        Email Address *
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={customerEmail}
+                        onChange={(e) => setCustomerEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 text-xs text-white placeholder-silver-muted/60 focus:border-gold focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-silver">
+                        UPI Ref / UTR Number *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        minLength={6}
+                        value={utrRef}
+                        onChange={(e) => setUtrRef(e.target.value)}
+                        placeholder="12-digit UTR / Ref ID"
+                        className="w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 font-mono text-xs text-white placeholder-silver-muted/60 focus:border-gold focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
 
-              <input
-                type="text"
-                value={utrRef}
-                onChange={(e) => setUtrRef(e.target.value)}
-                placeholder="UPI Ref / UTR Number after paying (optional)"
-                className="w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 font-mono text-xs text-white placeholder-silver-muted/60 focus:border-gold focus:outline-none"
-              />
+                <div className="space-y-1 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-[11px] text-silver">
+                  <p>
+                    1. Pay via the ICICI Bank QR code, then enter your <strong className="text-white">UTR number, Name, WhatsApp &amp; Email</strong> above.
+                  </p>
+                  <p>
+                    2. Press below to log your payment in our desk &amp; attach your screenshot on WhatsApp (<span className="font-mono text-white">{PAYMENT_WHATSAPP_DISPLAY}</span>). We&rsquo;ll send your QR tickets on WhatsApp!
+                  </p>
+                </div>
 
-              <div className="space-y-1.5 rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 text-xs text-silver">
-                <p className="font-semibold text-white">How ticket delivery works:</p>
-                <p>1. Scan the ICICI Bank QR code and complete your UPI payment.</p>
-                <p>
-                  2. Tap below and send your <strong className="text-white">payment screenshot / QR receipt</strong> on WhatsApp to{" "}
-                  <span className="font-mono font-semibold text-white">
-                    {PAYMENT_WHATSAPP_DISPLAY}
-                  </span>
-                  .
-                </p>
-                <p>
-                  3. After verifying your payment, we will issue and send your official QR passes directly on WhatsApp.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-2 pt-1">
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleSendWhatsAppProof}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-slate-300 via-white to-slate-200 px-5 py-3.5 text-xs font-bold uppercase tracking-[0.16em] text-obsidian shadow-[0_0_24px_rgba(226,232,240,0.22)] transition hover:brightness-105"
-              >
-                <MessageCircle className="h-4 w-4" />
-                Send Payment Proof on WhatsApp ({PAYMENT_WHATSAPP_DISPLAY})
-              </a>
-              <p className="flex items-center justify-center gap-1.5 text-[11px] text-silver-muted">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                Tickets are issued and sent on WhatsApp after payment verification.
-              </p>
-            </div>
+                <div className="space-y-2 pt-1">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-slate-300 via-white to-slate-200 px-5 py-3.5 text-xs font-bold uppercase tracking-[0.16em] text-obsidian shadow-[0_0_24px_rgba(226,232,240,0.22)] transition hover:brightness-105 disabled:opacity-60"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Saving &amp; Opening WhatsApp...
+                      </>
+                    ) : (
+                      <>
+                        <MessageCircle className="h-4 w-4" />
+                        Send Payment Proof on WhatsApp ({PAYMENT_WHATSAPP_DISPLAY})
+                      </>
+                    )}
+                  </button>
+                  <p className="flex items-center justify-center gap-1.5 text-[11px] text-silver-muted">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                    Details reflect immediately in our Admin Portal for ticket generation.
+                  </p>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       </div>

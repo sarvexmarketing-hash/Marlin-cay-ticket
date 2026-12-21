@@ -46,6 +46,12 @@ interface PassEnquiryListResponse {
   closed_count: number;
 }
 
+function extractUtrFromNotes(notes?: string | null): string {
+  if (!notes) return "";
+  const m = notes.match(/UTR:\s*([A-Za-z0-9_-]+)/i);
+  return m ? m[1] : "";
+}
+
 function toTelHref(phone: string): string {
   const digits = phone.replace(/[^\d]/g, "");
   if (digits.length === 10) return `tel:+91${digits}`;
@@ -172,13 +178,13 @@ export default function PassEnquiriesPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-500">
-              Concierge Callback Queue
+              Concierge Callback &amp; UPI Payment Queue
             </p>
             <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
-              Pass Enquiries
+              Pass Enquiries &amp; QR Payments
             </h1>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Visitors requesting callbacks for passes. Call them directly or convert into a manual booking.
+              Visitors submitting enquiries or UPI QR payment details (UTR, Name, WhatsApp, Email). Click Create Booking to generate passes in 1 click.
             </p>
           </div>
           <button
@@ -262,7 +268,7 @@ export default function PassEnquiriesPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, phone, pass..."
+              placeholder="Search name, phone, email, UTR..."
               className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 focus:border-brand-500 focus:outline-none dark:border-white/10 dark:bg-[#121620] dark:text-white"
             />
           </div>
@@ -286,12 +292,15 @@ export default function PassEnquiriesPage() {
         ) : (
           <div className="space-y-4">
             {data.items.map((item) => {
+              const utr = extractUtrFromNotes(item.notes);
               const bookingQuery = new URLSearchParams({
                 new: "1",
                 enquiryId: item.id,
                 name: item.customer_name,
                 phone: item.customer_phone,
                 qty: String(item.requested_quantity || 1),
+                ...(item.customer_email ? { email: item.customer_email } : {}),
+                ...(utr ? { utr } : {}),
                 ...(item.ticket_category_id ? { categoryId: item.ticket_category_id } : {}),
                 ...(item.notes ? { notes: item.notes } : {}),
               }).toString();
@@ -314,12 +323,22 @@ export default function PassEnquiriesPage() {
                         >
                           {item.status}
                         </span>
+                        {utr && (
+                          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-400">
+                            UPI PAID • UTR: {utr}
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
                         <span className="font-mono font-semibold text-slate-900 dark:text-white">
                           {item.customer_phone}
                         </span>
+                        {item.customer_email && (
+                          <span className="text-xs font-medium text-sky-500 dark:text-sky-400">
+                            {item.customer_email}
+                          </span>
+                        )}
                         <span>
                           Pass:{" "}
                           <strong className="text-slate-900 dark:text-white">

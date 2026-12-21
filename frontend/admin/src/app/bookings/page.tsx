@@ -230,12 +230,17 @@ export default function ManualBookingsPage() {
       const enquiryId = params.get("enquiryId");
       if (enquiryId) {
         setLinkedEnquiryId(enquiryId);
+        const utr = params.get("utr") || "";
         setForm((prev) => ({
           ...prev,
           customer_name: params.get("name") || prev.customer_name,
           customer_phone: params.get("phone") || prev.customer_phone,
+          customer_email: params.get("email") || prev.customer_email,
           category_id: params.get("categoryId") || prev.category_id,
           quantity: Math.max(1, Number(params.get("qty") || prev.quantity || 1)),
+          payment_method: utr ? "upi" : prev.payment_method,
+          payment_status: "paid",
+          payment_reference: utr || prev.payment_reference,
           notes: params.get("notes") || prev.notes,
         }));
       }

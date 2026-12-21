@@ -743,17 +743,14 @@ export function EventExperience({ event }: EventExperienceProps) {
                     <QrCode className="h-4 w-4" />
                     Select Pass &amp; Pay via QR
                   </button>
-                  <a
-                    href={`https://wa.me/916304135338?text=${encodeURIComponent(
-                      `Hello, I have completed payment for ${event.name} using the ICICI Bank QR code (ADHIKARI INFRA AND HOSPITALITY). Sharing my payment screenshot below to receive my tickets on WhatsApp.`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => setBookNowState({ open: true, quantity: 1 })}
                     className="inline-flex items-center gap-2 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-6 py-3.5 text-xs font-semibold uppercase tracking-[0.15em] text-emerald-200 transition hover:bg-emerald-500/25"
                   >
                     <MessageCircle className="h-4 w-4" />
-                    WhatsApp +91 63041 35338
-                  </a>
+                    Enter UTR &amp; Send on WhatsApp (+91 63041 35338)
+                  </button>
                 </div>
               </div>
             </div>
