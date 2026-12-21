@@ -40,6 +40,7 @@ import { CrestDivider, OrnateCorners } from "@/components/Ornament";
 import { TechnoBackdrop } from "@/components/TechnoBackdrop";
 import { ConciergePickerModal } from "@/components/ConciergePickerModal";
 import { PassEnquiryModal } from "@/components/PassEnquiryModal";
+import { BookNowModal } from "@/components/BookNowModal";
 
 interface EventExperienceProps {
   event: PublicEvent;
@@ -80,6 +81,11 @@ export function EventExperience({ event }: EventExperienceProps) {
     quantity?: number;
   } | null>(null);
   const [enquiryState, setEnquiryState] = useState<{
+    open: boolean;
+    categoryId?: string;
+    quantity?: number;
+  }>({ open: false });
+  const [bookNowState, setBookNowState] = useState<{
     open: boolean;
     categoryId?: string;
     quantity?: number;
@@ -230,11 +236,21 @@ export function EventExperience({ event }: EventExperienceProps) {
 
             {/* Ornate Festival CTAs — Zero Online Checkout */}
             <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
+              {!issuanceClosed && (
+                <button
+                  type="button"
+                  onClick={() => setBookNowState({ open: true, quantity: 1 })}
+                  className="inline-flex items-center gap-2.5 rounded-full bg-gradient-to-r from-slate-300 via-white to-slate-200 px-8 py-3.5 text-xs font-bold uppercase tracking-[0.2em] text-obsidian shadow-[0_0_32px_rgba(226,232,240,0.25)] transition hover:scale-[1.02] hover:brightness-105"
+                >
+                  <QrCode className="h-4 w-4" />
+                  Book Now (Pay via QR)
+                </button>
+              )}
               <a
                 href="#passes"
-                className="inline-flex items-center gap-2.5 rounded-full bg-gradient-to-r from-slate-300 via-white to-slate-200 px-8 py-3.5 text-xs font-bold uppercase tracking-[0.2em] text-obsidian shadow-[0_0_32px_rgba(226,232,240,0.25)] transition hover:scale-[1.02] hover:brightness-105"
+                className="inline-flex items-center gap-2.5 rounded-full border border-white/25 bg-white/5 px-7 py-3.5 text-xs font-semibold uppercase tracking-[0.18em] text-white backdrop-blur transition hover:border-gold/50 hover:text-gold-light"
               >
-                <Ticket className="h-4 w-4" />
+                <Ticket className="h-4 w-4 text-gold" />
                 Explore Passes
               </a>
               <button
@@ -526,6 +542,21 @@ export function EventExperience({ event }: EventExperienceProps) {
                           </div>
                         </div>
 
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBookNowState({
+                              open: true,
+                              categoryId: cat.id,
+                              quantity: qty,
+                            })
+                          }
+                          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-slate-300 via-white to-slate-200 px-4 py-3 text-xs font-bold uppercase tracking-[0.16em] text-obsidian shadow-[0_0_24px_rgba(226,232,240,0.18)] transition hover:brightness-105"
+                        >
+                          <QrCode className="h-4 w-4" />
+                          Book Now — Pay via QR
+                        </button>
+
                         <div className="grid grid-cols-2 gap-2.5">
                           <button
                             type="button"
@@ -536,7 +567,7 @@ export function EventExperience({ event }: EventExperienceProps) {
                                 quantity: qty,
                               })
                             }
-                            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-slate-300 via-white to-slate-200 px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-obsidian transition hover:brightness-105"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/25 bg-white/5 px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-white transition hover:bg-white/10"
                           >
                             <MessageCircle className="h-3.5 w-3.5" />
                             WhatsApp
@@ -637,6 +668,95 @@ export function EventExperience({ event }: EventExperienceProps) {
               <span className="font-mono text-silver">6301524134</span>,{" "}
               <span className="font-mono text-silver">6304135338</span>.
             </p>
+          </div>
+
+          {/* Scan & Pay UPI QR Section */}
+          <div
+            id="book-now"
+            className="relative mx-auto mt-12 max-w-5xl rounded-3xl border border-silver-chrome/35 bg-obsidian/90 p-6 shadow-2xl sm:p-10"
+          >
+            <OrnateCorners />
+            <div className="grid items-center gap-8 md:grid-cols-12">
+              <div className="flex flex-col items-center md:col-span-5">
+                <div className="w-full max-w-[260px] overflow-hidden rounded-2xl border border-white/20 bg-white shadow-[0_0_35px_rgba(255,255,255,0.12)]">
+                  <img
+                    src="/images/upi-payment-qr.jpg"
+                    alt="ICICI Bank Scan and Pay QR — Adhikari Infra and Hospitality"
+                    className="h-auto w-full object-contain"
+                  />
+                </div>
+                <p className="mt-3 text-center font-mono text-[11px] text-silver-muted">
+                  ADHIKARIINFRAANDHOSPITALITY.eazypay@icici
+                </p>
+              </div>
+
+              <div className="space-y-5 md:col-span-7">
+                <div>
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.26em] text-gold">
+                    Direct UPI Payment &amp; WhatsApp Ticketing
+                  </span>
+                  <h3 className="mt-1.5 font-display text-2xl font-bold uppercase tracking-wider text-white sm:text-3xl">
+                    Book Now via UPI QR
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-silver-muted">
+                    Pay directly to <strong className="text-white">ADHIKARI INFRA AND HOSPITALITY</strong> using the official ICICI Bank QR code, then send your payment screenshot on WhatsApp to{" "}
+                    <span className="font-mono font-semibold text-white">+91 63041 35338</span>. Our team will verify and send your QR entry tickets on WhatsApp.
+                  </p>
+                </div>
+
+                <div className="grid gap-3 text-xs text-silver sm:grid-cols-3">
+                  <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                    <span className="block font-mono text-[10px] uppercase tracking-widest text-gold">
+                      Step 01
+                    </span>
+                    <p className="mt-1 font-semibold text-white">Scan &amp; Pay QR</p>
+                    <p className="mt-1 text-silver-muted">
+                      Pay pass total using GPay, PhonePe, Paytm, iMobile or BHIM.
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                    <span className="block font-mono text-[10px] uppercase tracking-widest text-gold">
+                      Step 02
+                    </span>
+                    <p className="mt-1 font-semibold text-white">Send on WhatsApp</p>
+                    <p className="mt-1 text-silver-muted">
+                      Share your payment screenshot to +91 63041 35338.
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                    <span className="block font-mono text-[10px] uppercase tracking-widest text-gold">
+                      Step 03
+                    </span>
+                    <p className="mt-1 font-semibold text-white">Get QR Passes</p>
+                    <p className="mt-1 text-silver-muted">
+                      Receive your verified entry QR passes directly on WhatsApp.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setBookNowState({ open: true, quantity: 1 })}
+                    className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-slate-300 via-white to-slate-200 px-6 py-3.5 text-xs font-bold uppercase tracking-[0.16em] text-obsidian shadow-[0_0_24px_rgba(226,232,240,0.2)] transition hover:brightness-105"
+                  >
+                    <QrCode className="h-4 w-4" />
+                    Select Pass &amp; Pay via QR
+                  </button>
+                  <a
+                    href={`https://wa.me/916304135338?text=${encodeURIComponent(
+                      `Hello, I have completed payment for ${event.name} using the ICICI Bank QR code (ADHIKARI INFRA AND HOSPITALITY). Sharing my payment screenshot below to receive my tickets on WhatsApp.`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-6 py-3.5 text-xs font-semibold uppercase tracking-[0.15em] text-emerald-200 transition hover:bg-emerald-500/25"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    WhatsApp +91 63041 35338
+                  </a>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -877,6 +997,16 @@ export function EventExperience({ event }: EventExperienceProps) {
         categories={event.ticket_categories}
         initialCategoryId={enquiryState.categoryId}
         initialQuantity={enquiryState.quantity}
+      />
+
+      <BookNowModal
+        open={bookNowState.open}
+        onClose={() => setBookNowState({ open: false })}
+        eventId={event.id}
+        eventName={event.name}
+        categories={event.ticket_categories}
+        initialCategoryId={bookNowState.categoryId}
+        initialQuantity={bookNowState.quantity}
       />
 
       {/* Lightbox Modal */}

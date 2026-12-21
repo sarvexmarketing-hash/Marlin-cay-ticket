@@ -23,6 +23,7 @@ export function Navbar({
     { label: "THE STORY", href: "/#about" },
     { label: "EXPERIENCE", href: "/#highlights" },
     { label: "PASSES", href: "/#passes" },
+    { label: "BOOK NOW", href: "/#book-now" },
     { label: "GALLERY", href: "/#gallery" },
     { label: "VENUE", href: "/#venue" },
     { label: "FAQ", href: "/#faq" },
@@ -78,14 +79,13 @@ export function Navbar({
             <Phone className="h-3.5 w-3.5" />
             Call Desk
           </button>
-          <button
-            type="button"
-            onClick={() => setPickerMode("whatsapp")}
+          <Link
+            href="/#book-now"
             className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-slate-300 via-white to-slate-200 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-obsidian shadow-[0_0_24px_rgba(226,232,240,0.22)] transition hover:brightness-105"
           >
             <MessageCircle className="h-3.5 w-3.5" />
-            WhatsApp
-          </button>
+            Book Now
+          </Link>
         </div>
 
         <button
