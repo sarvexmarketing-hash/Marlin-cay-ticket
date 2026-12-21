@@ -751,6 +751,18 @@ export function EventExperience({ event }: EventExperienceProps) {
                     <MessageCircle className="h-4 w-4" />
                     Enter UTR &amp; Send on WhatsApp (+91 63041 35338)
                   </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxImage({
+                        url: "/images/utr-reference.jpg",
+                        caption: "Example UTR Reference — Copy the 12-digit UTR number under Transfer Details (e.g. 466666874496)",
+                      })
+                    }
+                    className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/5 px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.14em] text-silver transition hover:border-gold/45 hover:text-white"
+                  >
+                    Where to Find UTR?
+                  </button>
                 </div>
               </div>
             </div>

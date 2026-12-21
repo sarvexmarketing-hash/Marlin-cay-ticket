@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  HelpCircle,
   Loader2,
   MessageCircle,
   Minus,
@@ -59,6 +60,7 @@ export function BookNowModal({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [submittedWhatsappUrl, setSubmittedWhatsappUrl] = useState<string | null>(null);
+  const [showUtrHelp, setShowUtrHelp] = useState(false);
 
   const bookableCats = categories.filter(
     (c) => c.status === "active" && c.remaining_quantity > 0
@@ -410,20 +412,55 @@ export function BookNowModal({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-silver">
-                        UPI Ref / UTR Number *
-                      </label>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label className="block text-[10px] font-semibold uppercase tracking-wider text-silver">
+                          UPI Ref / UTR Number *
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowUtrHelp((v) => !v)}
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-gold-light hover:underline"
+                        >
+                          <HelpCircle className="h-3 w-3" />
+                          {showUtrHelp ? "Hide UTR Sample" : "Where is UTR?"}
+                        </button>
+                      </div>
                       <input
                         type="text"
                         required
                         minLength={6}
                         value={utrRef}
                         onChange={(e) => setUtrRef(e.target.value)}
-                        placeholder="12-digit UTR / Ref ID"
+                        placeholder="12-digit UTR (e.g. 466666874496)"
                         className="w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 font-mono text-xs text-white placeholder-silver-muted/60 focus:border-gold focus:outline-none"
                       />
                     </div>
                   </div>
+
+                  {showUtrHelp && (
+                    <div className="mt-3 rounded-2xl border border-gold/35 bg-obsidian/95 p-3.5">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                        <img
+                          src="/images/utr-reference.jpg"
+                          alt="Sample PhonePe payment receipt showing 12-digit UTR number under Transfer Details"
+                          className="mx-auto w-36 shrink-0 rounded-xl border border-white/15 object-contain sm:mx-0"
+                        />
+                        <div className="space-y-1.5 text-xs text-silver">
+                          <p className="font-semibold text-white">
+                            How to find your 12-digit UTR Number:
+                          </p>
+                          <p>
+                            Open <strong className="text-white">Transfer Details</strong> on your payment receipt and copy the{" "}
+                            <span className="font-mono font-bold text-gold-light">UTR: 466666874496</span>{" "}
+                            (12 digits).
+                          </p>
+                          <p className="text-[11px] text-silver-muted">
+                            Do not copy the longer PhonePe Transaction ID (<span className="font-mono">T2612...</span>). In GPay / Paytm, copy the 12-digit <strong className="text-silver">UPI Ref No. / UPI Transaction ID</strong>.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-[11px] text-silver">
