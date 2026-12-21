@@ -99,12 +99,12 @@ export function resolveMediaUrl(url?: string | null): string {
 }
 
 export function parsePhoneNumbers(raw?: string | null): string[] {
-  if (!raw) return ["+916304442542", "+916301524134", "+916304135338"];
+  if (!raw) return ["+916301524134", "+916304135338", "+916304442542"];
   const list = raw
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  return list.length > 0 ? list : ["+916304442542"];
+  return list.length > 0 ? list : ["+916301524134"];
 }
 
 export function formatDisplayPhone(phone: string): string {

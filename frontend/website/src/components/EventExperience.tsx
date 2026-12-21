@@ -664,9 +664,9 @@ export function EventExperience({ event }: EventExperienceProps) {
             </div>
             <p className="mt-3 text-xs text-silver-muted">
               For pass reservations contact{" "}
-              <span className="font-mono text-silver">6304442542</span>,{" "}
               <span className="font-mono text-silver">6301524134</span>,{" "}
-              <span className="font-mono text-silver">6304135338</span>.
+              <span className="font-mono text-silver">6304135338</span>,{" "}
+              <span className="font-mono text-silver">6304442542</span>.
             </p>
           </div>
 

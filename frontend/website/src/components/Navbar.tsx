@@ -13,8 +13,8 @@ interface NavbarProps {
 
 export function Navbar({
   eventName = "Sound of Sands 3.0",
-  organizerPhone = "+916304442542, +916301524134, +916304135338",
-  organizerWhatsapp = "+916304442542, +916301524134, +916304135338",
+  organizerPhone = "+916301524134, +916304135338, +916304442542",
+  organizerWhatsapp = "+916301524134, +916304135338, +916304442542",
 }: NavbarProps) {
   const [open, setOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState<"call" | "whatsapp" | null>(null);

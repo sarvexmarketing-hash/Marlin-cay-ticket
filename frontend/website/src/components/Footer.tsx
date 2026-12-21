@@ -12,7 +12,7 @@ interface FooterProps {
 
 export function Footer({
   organizerName = "Marlin Cay Hospitality & Events",
-  organizerPhone = "+916304442542, +916301524134, +916304135338",
+  organizerPhone = "+916301524134, +916304135338, +916304442542",
   organizerEmail = "concierge@marlincay.example.com",
   venueAddress = "Bheemili Beach Rd, opposite Erramatti Dibbalu, Nerellavalasa Rural, Andhra Pradesh 531163",
 }: FooterProps) {

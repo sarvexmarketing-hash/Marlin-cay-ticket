@@ -122,6 +122,12 @@ export function PassEnquiryModal({
         <p className="mt-3 text-xs leading-relaxed text-silver-muted">
           Leave your name and phone number for <span className="text-white">{eventName}</span>. Our team will call you to confirm availability and assist with your booking.
         </p>
+        <p className="mt-1.5 text-[11px] text-silver-muted">
+          Concierge Desk:{" "}
+          <span className="font-mono text-silver">6301524134</span>,{" "}
+          <span className="font-mono text-silver">6304135338</span>,{" "}
+          <span className="font-mono text-silver">6304442542</span>
+        </p>
 
         {submittedMsg ? (
           <div className="mt-6 rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-5 text-center">
