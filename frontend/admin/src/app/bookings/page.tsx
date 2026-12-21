@@ -1068,13 +1068,13 @@ export default function ManualBookingsPage() {
                   ) : (
                     <div>
                       <label className="mb-1 block text-xs font-medium text-slate-500">
-                        Transaction Ref (optional)
+                        UTR Number (optional)
                       </label>
                       <input
-                        placeholder="UPI / Bank Ref"
+                        placeholder="Enter UTR / UPI Ref number"
                         value={form.payment_reference}
                         onChange={(e) => setForm({ ...form, payment_reference: e.target.value })}
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm dark:border-white/10 dark:bg-[#090B10]"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 font-mono text-sm dark:border-white/10 dark:bg-[#090B10]"
                       />
                     </div>
                   )}
