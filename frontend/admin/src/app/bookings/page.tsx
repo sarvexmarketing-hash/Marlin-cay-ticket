@@ -134,7 +134,7 @@ export default function ManualBookingsPage() {
   const [editModal, setEditModal] = useState(false);
   const [cancelModal, setCancelModal] = useState(false);
   const [refundModal, setRefundModal] = useState(false);
-  const [sendEmailAfter, setSendEmailAfter] = useState(false);
+  const [sendEmailAfter, setSendEmailAfter] = useState(true);
   const [sendWhatsappAfter, setSendWhatsappAfter] = useState(false);
   const [deliveryModal, setDeliveryModal] = useState<"whatsapp" | "email" | null>(null);
   const [deliveryForm, setDeliveryForm] = useState({
@@ -816,6 +816,11 @@ export default function ManualBookingsPage() {
                           {b.customer_name}
                         </p>
                         <p className="text-xs text-slate-500">{b.customer_phone}</p>
+                        {b.customer_email && (
+                          <p className="text-[11px] text-sky-500 dark:text-sky-400">
+                            {b.customer_email}
+                          </p>
+                        )}
                       </td>
                       <td className="py-3.5 pr-4">
                         {b.items.map((i) => `${i.category_name || "Pass"} ×${i.quantity}`).join(", ")}
@@ -850,6 +855,28 @@ export default function ManualBookingsPage() {
                       </td>
                       <td className="py-3.5 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          {b.status === "confirmed" &&
+                            b.customer_email &&
+                            hasPermission("notifications:send") && (
+                              <button
+                                type="button"
+                                disabled={actionBusy === "email"}
+                                onClick={() =>
+                                  void handleSendEmail(
+                                    b.id,
+                                    undefined,
+                                    b.customer_email || undefined,
+                                    undefined,
+                                    "ticket_delivery"
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-xs font-semibold text-sky-400 hover:bg-sky-500/20 disabled:opacity-50"
+                                title={`Send Tickets PDF to ${b.customer_email}`}
+                              >
+                                <Mail className="h-3.5 w-3.5" />
+                                Email
+                              </button>
+                            )}
                           <button
                             type="button"
                             onClick={() => openDetail(b.id, b)}
