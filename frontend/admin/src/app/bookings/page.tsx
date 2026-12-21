@@ -1205,223 +1205,99 @@ export default function ManualBookingsPage() {
               </div>
             )}
 
-            {/* Prominent Post-Generation Delivery Card */}
-            {detail.tickets.length > 0 && hasPermission("notifications:send") && (
-              <div className="mt-4 rounded-2xl border border-brand-500/30 bg-brand-500/5 p-4">
-                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-brand-500">
-                      Send Generated Passes ({detail.tickets.length} QR Ticket{detail.tickets.length > 1 ? "s" : ""})
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Dispatch via configured WhatsApp Cloud API / Email SMTP, or download PDF and open WhatsApp / Mail directly.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
+            {/* Ticket Actions: Download PDF, Send to Mail, Send to WhatsApp */}
+            <div className="mt-4 rounded-2xl border border-brand-500/30 bg-brand-500/5 p-4">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-brand-500">
+                    {detail.tickets.length > 0
+                      ? `Pass Delivery (${detail.tickets.length} QR Ticket${detail.tickets.length > 1 ? "s" : ""})`
+                      : "Pending Booking"}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {detail.tickets.length > 0
+                      ? "Download PDF or send directly to Mail or WhatsApp."
+                      : "Confirm booking to generate QR passes."}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {detail.status === "pending" && hasPermission("bookings:confirm") && (
                     <button
                       type="button"
-                      onClick={() => openWhatsAppWebWithPdf(detail)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                      disabled={actionBusy === "confirm"}
+                      onClick={handleConfirmPending}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 disabled:opacity-60"
                     >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      Download PDF &amp; Open WhatsApp
+                      <CheckCircle2 className="h-3.5 w-3.5" />{" "}
+                      {actionBusy === "confirm" ? "Confirming..." : "Confirm & Issue QR Tickets"}
                     </button>
+                  )}
+
+                  {detail.tickets.length > 0 && hasPermission("tickets:download") && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setDeliveryForm({
-                          recipient: detail.customer_phone,
-                          custom_note: "",
-                          ticket_id: "",
-                          email_type: "ticket_delivery",
-                        });
-                        setDeliveryModal("whatsapp");
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-500"
+                      onClick={() =>
+                        downloadProtectedFile(
+                          `/bookings/${detail.id}/pdf`,
+                          `${detail.booking_reference}_tickets.pdf`
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-4 py-2.5 text-xs font-bold text-slate-950 hover:brightness-105"
                     >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      WhatsApp API
+                      <Download className="h-3.5 w-3.5" />
+                      Download PDF
                     </button>
-                    {detail.customer_email ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={actionBusy === "email"}
-                          onClick={() => handleSendEmail(detail.id)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-60"
-                        >
-                          <Mail className="h-3.5 w-3.5" />
-                          {actionBusy === "email"
-                            ? "Sending Email..."
-                            : `Send PDF to ${detail.customer_email}`}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openMailAppWithPdf(detail)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold dark:border-white/15"
-                        >
-                          <Mail className="h-3.5 w-3.5" />
-                          Download PDF &amp; Open Mail
-                        </button>
-                      </>
-                    ) : null}
+                  )}
+
+                  {detail.tickets.length > 0 && hasPermission("notifications:send") && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={actionBusy === "email"}
+                        onClick={() => {
+                          if (detail.customer_email) {
+                            void handleSendEmail(detail.id);
+                          } else {
+                            setDeliveryForm({
+                              recipient: "",
+                              custom_note: "",
+                              ticket_id: "",
+                              email_type:
+                                detail.status === "cancelled" ? "cancellation" : "ticket_delivery",
+                            });
+                            setDeliveryModal("email");
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-60"
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        {actionBusy === "email" ? "Sending..." : "Send to Mail"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openWhatsAppWebWithPdf(detail)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        Send to WhatsApp
+                      </button>
+                    </>
+                  )}
+
+                  {hasPermission("bookings:cancel") && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setDeliveryForm({
-                          recipient: detail.customer_email || "",
-                          custom_note: "",
-                          ticket_id: "",
-                          email_type:
-                            detail.status === "cancelled" ? "cancellation" : "ticket_delivery",
-                        });
-                        setDeliveryModal("email");
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-400"
+                      disabled={actionBusy === `delete-booking-${detail.id}`}
+                      onClick={() => void handleDeleteBooking(detail)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-400 hover:bg-rose-500/20 disabled:opacity-60"
                     >
-                      <Mail className="h-3.5 w-3.5" />
-                      {detail.customer_email ? "Email (Custom)" : "Enter Email & Send PDF"}
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {actionBusy === `delete-booking-${detail.id}` ? "Deleting..." : "Delete Tickets"}
                     </button>
-                  </div>
+                  )}
                 </div>
               </div>
-            )}
-
-            {/* Action Toolbar */}
-            <div className="mt-4 flex flex-wrap gap-2">
-              {hasPermission("bookings:write") && (
-                <button
-                  type="button"
-                  onClick={openEditCustomer}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold dark:border-white/10"
-                >
-                  <Edit3 className="h-3.5 w-3.5" /> Edit Customer
-                </button>
-              )}
-              {detail.status === "pending" && hasPermission("bookings:confirm") && (
-                <button
-                  type="button"
-                  disabled={actionBusy === "confirm"}
-                  onClick={handleConfirmPending}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 disabled:opacity-60"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />{" "}
-                  {actionBusy === "confirm" ? "Confirming..." : "Confirm & Issue QR Tickets"}
-                </button>
-              )}
-              {detail.tickets.length > 0 && hasPermission("tickets:download") && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadProtectedFile(
-                        `/bookings/${detail.id}/pdf`,
-                        `${detail.booking_reference}_tickets.pdf`
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-brand-500 px-3.5 py-2 text-xs font-semibold text-slate-950"
-                  >
-                    <Download className="h-3.5 w-3.5" /> Combined PDF
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadProtectedFile(
-                        `/bookings/${detail.id}/zip`,
-                        `${detail.booking_reference}_passes.zip`
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold dark:border-white/10"
-                  >
-                    <FileArchive className="h-3.5 w-3.5" /> Download ZIP
-                  </button>
-                </>
-              )}
-              {hasPermission("notifications:send") && detail.tickets.length > 0 && (
-                <>
-                  <button
-                    type="button"
-                    disabled={actionBusy === "whatsapp"}
-                    onClick={() => handleSendWhatsApp(detail.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-500 disabled:opacity-60"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5" />{" "}
-                    {actionBusy === "whatsapp" ? "Sending..." : "Send WhatsApp"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={actionBusy === "email"}
-                    onClick={() => {
-                      if (detail.customer_email) {
-                        void handleSendEmail(detail.id);
-                      } else {
-                        setDeliveryForm({
-                          recipient: "",
-                          custom_note: "",
-                          ticket_id: "",
-                          email_type:
-                            detail.status === "cancelled" ? "cancellation" : "ticket_delivery",
-                        });
-                        setDeliveryModal("email");
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3.5 py-2 text-xs font-semibold text-sky-400 disabled:opacity-60"
-                  >
-                    <Mail className="h-3.5 w-3.5" />{" "}
-                    {actionBusy === "email"
-                      ? "Sending..."
-                      : detail.customer_email
-                      ? "Send Email"
-                      : "Send Email (Add Address)"}
-                  </button>
-                </>
-              )}
-              {!detail.is_complimentary &&
-                detail.status !== "cancelled" &&
-                detail.status !== "refunded" &&
-                hasPermission("payments:write") && (
-                  <button
-                    type="button"
-                    onClick={() => setPaymentModal(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold dark:border-white/10"
-                  >
-                    <IndianRupee className="h-3.5 w-3.5" /> Record Payment
-                  </button>
-                )}
-              {detail.status !== "cancelled" &&
-                detail.status !== "refunded" &&
-                hasPermission("bookings:cancel") && (
-                  <button
-                    type="button"
-                    onClick={() => setCancelModal(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 px-3.5 py-2 text-xs font-semibold text-rose-400"
-                  >
-                    <XCircle className="h-3.5 w-3.5" /> Cancel
-                  </button>
-                )}
-              {detail.status !== "refunded" && hasPermission("bookings:refund") && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRefundForm({ ...refundForm, refund_amount: detail.paid_amount });
-                    setRefundModal(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 px-3.5 py-2 text-xs font-semibold text-amber-400"
-                >
-                  <Undo2 className="h-3.5 w-3.5" /> Refund
-                </button>
-              )}
-              {hasPermission("bookings:cancel") && (
-                <button
-                  type="button"
-                  disabled={actionBusy === `delete-booking-${detail.id}`}
-                  onClick={() => void handleDeleteBooking(detail)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/50 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/20 disabled:opacity-60"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  {actionBusy === `delete-booking-${detail.id}` ? "Deleting..." : "Delete Tickets"}
-                </button>
-              )}
             </div>
 
             {/* Financials Summary */}
