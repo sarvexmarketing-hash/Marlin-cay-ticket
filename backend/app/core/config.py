@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     EMAIL_PROVIDER: str = "resend"  # "resend" or "smtp"
     RESEND_API_KEY: str = ""
     RESEND_WEBHOOK_SECRET: str = ""
-    EMAIL_FROM_ADDRESS: str = "tickets@mail.marlincay.online"
+    EMAIL_FROM_ADDRESS: str = "tickets@marlincay.online"
     EMAIL_FROM_NAME: str = "Marlin Cay Events"
     SMTP_FALLBACK_ENABLED: bool = True
     SMTP_HOST: str = ""

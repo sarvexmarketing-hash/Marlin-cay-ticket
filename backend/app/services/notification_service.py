@@ -524,20 +524,44 @@ def send_email_notification(
             try:
                 if not settings.RESEND_API_KEY:
                     raise RuntimeError("RESEND_API_KEY is not configured")
-                provider_id = _send_via_resend(
-                    api_key=settings.RESEND_API_KEY,
-                    from_header=from_header,
-                    to_email=target_email,
-                    reply_to=reply_to,
-                    subject=mail_subject,
-                    text_body=content["text"],
-                    html_body=content["html"],
-                    attachment_bytes=attachment_bytes,
-                    attachment_name=attachment_name,
-                    idempotency_key=effective_idem_key,
-                    email_type=email_type,
-                    booking_reference=booking.booking_reference,
-                )
+                try:
+                    provider_id = _send_via_resend(
+                        api_key=settings.RESEND_API_KEY,
+                        from_header=from_header,
+                        to_email=target_email,
+                        reply_to=reply_to,
+                        subject=mail_subject,
+                        text_body=content["text"],
+                        html_body=content["html"],
+                        attachment_bytes=attachment_bytes,
+                        attachment_name=attachment_name,
+                        idempotency_key=effective_idem_key,
+                        email_type=email_type,
+                        booking_reference=booking.booking_reference,
+                    )
+                except RuntimeError as first_err:
+                    # Fallback if an older env still sets unverified mail.marlincay.online when marlincay.online is verified
+                    if (
+                        "mail.marlincay.online" in from_header
+                        and "domain is not verified" in str(first_err).lower()
+                    ):
+                        fallback_from = from_header.replace("@mail.marlincay.online", "@marlincay.online")
+                        provider_id = _send_via_resend(
+                            api_key=settings.RESEND_API_KEY,
+                            from_header=fallback_from,
+                            to_email=target_email,
+                            reply_to=reply_to,
+                            subject=mail_subject,
+                            text_body=content["text"],
+                            html_body=content["html"],
+                            attachment_bytes=attachment_bytes,
+                            attachment_name=attachment_name,
+                            idempotency_key=f"{effective_idem_key}-root",
+                            email_type=email_type,
+                            booking_reference=booking.booking_reference,
+                        )
+                    else:
+                        raise
                 log.provider_message_id = provider_id
                 log.status = "sent"
                 log.sent_at = _utcnow()

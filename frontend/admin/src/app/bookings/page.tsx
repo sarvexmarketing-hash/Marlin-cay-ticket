@@ -605,7 +605,7 @@ export default function ManualBookingsPage() {
       );
       void loadBookingLogs(bookingId);
       if (log.status === "failed") {
-        const msg = `Direct email failed: ${log.error_message || "Verify mail.marlincay.online in Resend"} — or click "Download PDF & Open Mail" to send from your Mail app.`;
+        const msg = `Direct email failed: ${log.error_message || "Verify marlincay.online in Resend"} — or click "Download PDF & Open Mail" to send from your Mail app.`;
         setFeedback({ type: "err", msg });
         setDetailFeedback({ type: "err", msg });
       } else {

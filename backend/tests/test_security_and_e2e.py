@@ -435,7 +435,7 @@ def test_resend_transactional_flows_smtp_fallback_and_webhook(client, db_session
     # 1. Booking confirmation email sends via Resend with Idempotency-Key & PDF attachment
     with patch.object(settings, "RESEND_API_KEY", "re_test_key"), patch.object(
         settings, "EMAIL_PROVIDER", "resend"
-    ), patch.object(settings, "EMAIL_FROM_ADDRESS", "tickets@mail.marlincay.online"), patch(
+    ), patch.object(settings, "EMAIL_FROM_ADDRESS", "tickets@marlincay.online"), patch(
         "app.services.notification_service.httpx.Client"
     ) as mock_http:
         mock_resp = MagicMock()
@@ -461,7 +461,7 @@ def test_resend_transactional_flows_smtp_fallback_and_webhook(client, db_session
 
         call_kwargs = mock_http.return_value.__enter__.return_value.post.call_args.kwargs
         assert call_kwargs["headers"]["Idempotency-Key"] == f"booking-confirm/{booking['id']}"
-        assert call_kwargs["json"]["from"] == "Marlin Cay Events <tickets@mail.marlincay.online>"
+        assert call_kwargs["json"]["from"] == "Marlin Cay Events <tickets@marlincay.online>"
         assert len(call_kwargs["json"]["attachments"]) == 1
         assert "<html" in call_kwargs["json"]["html"].lower() or "Reservation Confirmed" in call_kwargs["json"]["html"]
 
