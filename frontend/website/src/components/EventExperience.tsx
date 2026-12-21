@@ -764,6 +764,19 @@ export function EventExperience({ event }: EventExperienceProps) {
                     Where to Find UTR?
                   </button>
                 </div>
+
+                <div className="mt-4 rounded-2xl border-2 border-amber-400/75 bg-amber-500/15 p-4 text-center sm:text-left">
+                  <p className="text-sm font-black uppercase tracking-wider text-amber-200 sm:text-base">
+                    IF YOU DID NOT GET THE CONFIRMATION MAIL WITHIN 10 MINUTES, PLEASE GIVE US A CALL:
+                  </p>
+                  <p className="mt-1.5 font-mono text-base font-black tracking-wider text-white sm:text-lg">
+                    <a href="tel:+916301524134" className="hover:underline">6301524134</a>{" "}
+                    •{" "}
+                    <a href="tel:+916304135338" className="hover:underline">6304135338</a>{" "}
+                    •{" "}
+                    <a href="tel:+916304442542" className="hover:underline">6304442542</a>
+                  </p>
+                </div>
               </div>
             </div>
           </div>

@@ -282,6 +282,16 @@ export function BookNowModal({
                 <p className="text-xs leading-relaxed text-emerald-100/90">
                   Your details (Name, WhatsApp, Email &amp; UTR <span className="font-mono font-bold text-white">{utrRef.trim()}</span>) are now recorded in the Marlin Cay Admin Portal. Send your payment screenshot in WhatsApp so we can issue and send your QR tickets.
                 </p>
+                <div className="rounded-2xl border-2 border-amber-400/70 bg-amber-500/15 p-3.5 text-center">
+                  <p className="text-sm font-black uppercase tracking-wide text-amber-200 sm:text-base">
+                    IF YOU DO NOT GET THE CONFIRMATION MAIL WITHIN 10 MINUTES, PLEASE CALL US:
+                  </p>
+                  <p className="mt-1.5 font-mono text-sm font-black tracking-wider text-white sm:text-base">
+                    <a href="tel:+916301524134" className="underline">6301524134</a> •{" "}
+                    <a href="tel:+916304135338" className="underline">6304135338</a> •{" "}
+                    <a href="tel:+916304442542" className="underline">6304442542</a>
+                  </p>
+                </div>
                 <a
                   href={submittedWhatsappUrl}
                   target="_blank"
@@ -468,7 +478,18 @@ export function BookNowModal({
                     1. Pay via the ICICI Bank QR code, then enter your <strong className="text-white">UTR number, Name, WhatsApp &amp; Email</strong> above.
                   </p>
                   <p>
-                    2. Press below to log your payment in our desk &amp; attach your screenshot on WhatsApp (<span className="font-mono text-white">{PAYMENT_WHATSAPP_DISPLAY}</span>). We&rsquo;ll send your QR tickets on WhatsApp!
+                    2. Press below to log your payment in our desk &amp; attach your screenshot on WhatsApp (<span className="font-mono text-white">{PAYMENT_WHATSAPP_DISPLAY}</span>). We&rsquo;ll send your QR tickets on WhatsApp &amp; Email!
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border-2 border-amber-400/70 bg-amber-500/15 p-3 text-center">
+                  <p className="text-xs font-black uppercase tracking-wide text-amber-200 sm:text-sm">
+                    IF YOU DID NOT GET THE CONFIRMATION MAIL WITHIN 10 MINS, GIVE US A CALL:
+                  </p>
+                  <p className="mt-1 font-mono text-sm font-black tracking-wider text-white">
+                    <a href="tel:+916301524134" className="hover:underline">6301524134</a> •{" "}
+                    <a href="tel:+916304135338" className="hover:underline">6304135338</a> •{" "}
+                    <a href="tel:+916304442542" className="hover:underline">6304442542</a>
                   </p>
                 </div>
 
