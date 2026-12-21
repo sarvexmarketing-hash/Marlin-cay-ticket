@@ -529,3 +529,74 @@ def test_resend_transactional_flows_smtp_fallback_and_webhook(client, db_session
         call_json = mock_http.return_value.__enter__.return_value.post.call_args.kwargs["json"]
         assert "attachments" not in call_json
         assert "Cancelled" in call_json["subject"]
+
+
+def test_delete_ticket_and_booking_restores_inventory(client):
+    settings = get_settings()
+    admin_tok = login(client, settings.SEED_ADMIN_EMAIL, settings.SEED_ADMIN_PASSWORD)["access_token"]
+    events = client.get(f"{API}/events", headers=hdrs(admin_tok)).json()
+    event_id = events[0]["id"]
+
+    cat_resp = client.post(
+        f"{API}/events/{event_id}/categories",
+        json={"name": "Deletable Tier", "price": "1500.00", "total_allocated": 3},
+        headers=hdrs(admin_tok),
+    )
+    assert cat_resp.status_code == 201
+    cat_id = cat_resp.json()["id"]
+
+    bk_resp = client.post(
+        f"{API}/bookings",
+        json={
+            "event_id": event_id,
+            "customer_name": "Kiran Test",
+            "customer_phone": "+919848077777",
+            "payment_method": "upi",
+            "payment_status": "paid",
+            "confirm_immediately": True,
+            "items": [{"category_id": cat_id, "quantity": 3}],
+        },
+        headers=hdrs(admin_tok),
+    )
+    assert bk_resp.status_code == 201
+    booking = bk_resp.json()
+    assert len(booking["tickets"]) == 3
+
+    # Category should now be sold out (3 / 3 issued)
+    cats_after_book = client.get(f"{API}/events/{event_id}/categories", headers=hdrs(admin_tok)).json()
+    target_cat = next(c for c in cats_after_book if c["id"] == cat_id)
+    assert target_cat["issued_quantity"] == 3
+    assert target_cat["status"] == "sold_out"
+
+    # Delete 1 individual ticket -> restores 1 pass & reopens category
+    t0 = booking["tickets"][0]
+    del_t0 = client.delete(f"{API}/tickets/{t0['id']}", headers=hdrs(admin_tok))
+    assert del_t0.status_code == 200
+    assert del_t0.json()["deleted"] is True
+    assert del_t0.json()["booking_deleted"] is False
+
+    # Deleted ticket code is no longer valid on public verification or scanner
+    assert client.get(f"{API}/public/tickets/verify/{t0['ticket_code']}").status_code == 404
+    scan_del = client.post(
+        f"{API}/scanner/check-in",
+        json={"qr_token": t0["ticket_code"], "event_id": event_id},
+        headers=hdrs(admin_tok),
+    )
+    assert scan_del.status_code == 200
+    assert scan_del.json()["status"] == "INVALID_TICKET"
+
+    cats_after_t0 = client.get(f"{API}/events/{event_id}/categories", headers=hdrs(admin_tok)).json()
+    target_cat = next(c for c in cats_after_t0 if c["id"] == cat_id)
+    assert target_cat["issued_quantity"] == 2
+    assert target_cat["status"] == "active"
+
+    # Delete whole remaining booking -> removes remaining 2 tickets & restores all inventory
+    del_bk = client.delete(f"{API}/bookings/{booking['id']}", headers=hdrs(admin_tok))
+    assert del_bk.status_code == 200
+    assert del_bk.json()["deleted"] is True
+    assert del_bk.json()["tickets_deleted"] == 2
+
+    cats_after_bk = client.get(f"{API}/events/{event_id}/categories", headers=hdrs(admin_tok)).json()
+    target_cat = next(c for c in cats_after_bk if c["id"] == cat_id)
+    assert target_cat["issued_quantity"] == 0
+    assert client.get(f"{API}/bookings/{booking['id']}", headers=hdrs(admin_tok)).status_code == 404

@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Dict, List, Optional
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import (
@@ -16,6 +16,7 @@ from app.core.exceptions import (
 from app.core.security import generate_qr_token
 from app.models.auth import User
 from app.models.event import Event
+from app.models.operations import CheckIn, NotificationLog
 from app.models.ticket import Booking, BookingItem, Payment, Ticket, TicketCategory
 from app.schemas.booking import (
     BookingCreate,
@@ -477,6 +478,15 @@ def record_booking_payment(
     return booking
 
 
+def _release_category_counts(db: Session, cat_counts: Dict[uuid.UUID, int]) -> None:
+    for cid in sorted(cat_counts.keys()):
+        cat = db.scalar(select(TicketCategory).where(TicketCategory.id == cid).with_for_update())
+        if cat:
+            cat.issued_quantity = max(0, cat.issued_quantity - cat_counts[cid])
+            if cat.status == "sold_out" and cat.issued_quantity < cat.total_allocated:
+                cat.status = "active"
+
+
 def _release_unused_tickets_and_mark(
     db: Session,
     booking: Booking,
@@ -494,12 +504,7 @@ def _release_unused_tickets_and_mark(
             cat_counts[t.category_id] = cat_counts.get(t.category_id, 0) + 1
             invalidated_count += 1
 
-    for cid in sorted(cat_counts.keys()):
-        cat = db.scalar(select(TicketCategory).where(TicketCategory.id == cid).with_for_update())
-        if cat:
-            cat.issued_quantity = max(0, cat.issued_quantity - cat_counts[cid])
-            if cat.status == "sold_out" and cat.issued_quantity < cat.total_allocated:
-                cat.status = "active"
+    _release_category_counts(db, cat_counts)
     return invalidated_count
 
 
@@ -645,3 +650,133 @@ def reissue_ticket(
     )
     db.flush()
     return ticket
+
+
+def delete_ticket(
+    db: Session,
+    ticket_id: uuid.UUID,
+    actor: User,
+    *,
+    ip_address: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> Dict[str, object]:
+    ticket = db.scalar(select(Ticket).where(Ticket.id == ticket_id).with_for_update())
+    if not ticket:
+        raise NotFoundError("Ticket not found")
+
+    booking = db.scalar(
+        select(Booking).where(Booking.id == ticket.booking_id, Booking.deleted_at.is_(None)).with_for_update()
+    )
+    if not booking:
+        raise NotFoundError("Related booking not found")
+
+    ticket_code = ticket.ticket_code
+    prev_status = ticket.status
+    cat_id = ticket.category_id
+    booking_item_id = ticket.booking_item_id
+
+    if prev_status in ("active", "used"):
+        _release_category_counts(db, {cat_id: 1})
+
+    db.execute(update(CheckIn).where(CheckIn.ticket_id == ticket.id).values(ticket_id=None))
+    db.execute(update(NotificationLog).where(NotificationLog.ticket_id == ticket.id).values(ticket_id=None))
+    db.delete(ticket)
+    db.flush()
+
+    item = db.scalar(select(BookingItem).where(BookingItem.id == booking_item_id).with_for_update())
+    if item:
+        if item.quantity > 1:
+            item.quantity -= 1
+            item.total_price = item.unit_price * item.quantity
+        else:
+            db.delete(item)
+        db.flush()
+
+    remaining_tickets = db.scalars(select(Ticket).where(Ticket.booking_id == booking.id)).all()
+    remaining_items = db.scalars(select(BookingItem).where(BookingItem.booking_id == booking.id)).all()
+
+    booking_deleted = False
+    if len(remaining_tickets) == 0 and len(remaining_items) == 0:
+        booking.status = "cancelled"
+        booking.deleted_at = _utcnow()
+        booking_deleted = True
+    else:
+        new_subtotal = sum((it.total_price for it in remaining_items), Decimal("0.00"))
+        booking.subtotal_amount = new_subtotal
+        booking.discount_amount = min(booking.discount_amount, new_subtotal)
+        booking.final_amount = max(Decimal("0.00"), new_subtotal - booking.discount_amount)
+
+    record_audit_log(
+        db,
+        actor_user_id=actor.id,
+        action="ticket.delete",
+        entity_type="ticket",
+        entity_id=str(ticket_id),
+        old_values={
+            "ticket_code": ticket_code,
+            "previous_status": prev_status,
+            "booking_reference": booking.booking_reference,
+        },
+        new_values={"booking_deleted": booking_deleted},
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
+    db.flush()
+    return {
+        "deleted": True,
+        "ticket_code": ticket_code,
+        "booking_id": str(booking.id),
+        "booking_deleted": booking_deleted,
+    }
+
+
+def delete_booking(
+    db: Session,
+    booking_id: uuid.UUID,
+    actor: User,
+    *,
+    ip_address: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> Dict[str, object]:
+    booking = db.scalar(
+        select(Booking).where(Booking.id == booking_id, Booking.deleted_at.is_(None)).with_for_update()
+    )
+    if not booking:
+        raise NotFoundError("Booking not found")
+
+    tickets = db.scalars(select(Ticket).where(Ticket.booking_id == booking.id).with_for_update()).all()
+    cat_counts: Dict[uuid.UUID, int] = {}
+    ticket_ids = [t.id for t in tickets]
+    for t in tickets:
+        if t.status in ("active", "used"):
+            cat_counts[t.category_id] = cat_counts.get(t.category_id, 0) + 1
+
+    _release_category_counts(db, cat_counts)
+
+    if ticket_ids:
+        db.execute(update(CheckIn).where(CheckIn.ticket_id.in_(ticket_ids)).values(ticket_id=None))
+        db.execute(update(NotificationLog).where(NotificationLog.ticket_id.in_(ticket_ids)).values(ticket_id=None))
+        for t in tickets:
+            db.delete(t)
+
+    booking_ref = booking.booking_reference
+    booking.status = "cancelled"
+    booking.deleted_at = _utcnow()
+
+    record_audit_log(
+        db,
+        actor_user_id=actor.id,
+        action="booking.delete",
+        entity_type="booking",
+        entity_id=str(booking.id),
+        old_values={"booking_reference": booking_ref, "tickets_count": len(tickets)},
+        new_values={"deleted": True},
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
+    db.flush()
+    return {
+        "deleted": True,
+        "booking_reference": booking_ref,
+        "tickets_deleted": len(tickets),
+    }

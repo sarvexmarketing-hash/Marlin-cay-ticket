@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Trash2,
   Undo2,
   X,
   XCircle,
@@ -621,6 +622,66 @@ export default function ManualBookingsPage() {
     }
   };
 
+  const handleDeleteTicket = async (t: TicketItem) => {
+    if (!detail) return;
+    const confirmed = window.confirm(
+      `Delete ticket ${t.ticket_code}? Its QR code will stop working immediately and unused inventory will be restored.`
+    );
+    if (!confirmed) return;
+    setActionBusy(`delete-ticket-${t.id}`);
+    try {
+      const res = await apiFetch<{ deleted: boolean; booking_deleted?: boolean }>(
+        `/tickets/${t.id}`,
+        { method: "DELETE" }
+      );
+      if (res.booking_deleted) {
+        setBookings((prev) => prev.filter((b) => b.id !== detail.id));
+        setDetail(null);
+        setFeedback({
+          type: "ok",
+          msg: `Deleted ticket ${t.ticket_code} and closed empty booking ${detail.booking_reference}.`,
+        });
+      } else {
+        await openDetail(detail.id);
+        setFeedback({ type: "ok", msg: `Deleted ticket ${t.ticket_code}.` });
+        setDetailFeedback({ type: "ok", msg: `Deleted ticket ${t.ticket_code}.` });
+      }
+      void loadData();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to delete ticket";
+      setFeedback({ type: "err", msg });
+      setDetailFeedback({ type: "err", msg });
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  const handleDeleteBooking = async (b: Pick<BookingSummary, "id" | "booking_reference">) => {
+    const confirmed = window.confirm(
+      `Delete booking ${b.booking_reference} and all of its QR tickets? All QR passes will become invalid immediately and inventory will be restored.`
+    );
+    if (!confirmed) return;
+    setActionBusy(`delete-booking-${b.id}`);
+    try {
+      await apiFetch(`/bookings/${b.id}`, { method: "DELETE" });
+      setBookings((prev) => prev.filter((item) => item.id !== b.id));
+      if (detail?.id === b.id) {
+        setDetail(null);
+      }
+      setFeedback({
+        type: "ok",
+        msg: `Booking ${b.booking_reference} and its tickets have been deleted.`,
+      });
+      void loadData();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to delete booking";
+      setFeedback({ type: "err", msg });
+      setDetailFeedback({ type: "err", msg });
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
   const openWhatsAppWebWithPdf = async (b: BookingDetail) => {
     try {
       await downloadProtectedFile(`/bookings/${b.id}/pdf`, `${b.booking_reference}_tickets.pdf`);
@@ -788,13 +849,26 @@ export default function ManualBookingsPage() {
                         </span>
                       </td>
                       <td className="py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openDetail(b.id, b)}
-                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/5"
-                        >
-                          View &amp; Tickets
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openDetail(b.id, b)}
+                            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/5"
+                          >
+                            View &amp; Tickets
+                          </button>
+                          {hasPermission("bookings:cancel") && (
+                            <button
+                              type="button"
+                              disabled={actionBusy === `delete-booking-${b.id}`}
+                              onClick={() => void handleDeleteBooking(b)}
+                              className="rounded-lg border border-rose-500/30 p-1.5 text-rose-400 hover:bg-rose-500/10 disabled:opacity-50"
+                              title="Delete Booking & Tickets"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1310,6 +1384,17 @@ export default function ManualBookingsPage() {
                   <Undo2 className="h-3.5 w-3.5" /> Refund
                 </button>
               )}
+              {hasPermission("bookings:cancel") && (
+                <button
+                  type="button"
+                  disabled={actionBusy === `delete-booking-${detail.id}`}
+                  onClick={() => void handleDeleteBooking(detail)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/50 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-500/20 disabled:opacity-60"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {actionBusy === `delete-booking-${detail.id}` ? "Deleting..." : "Delete Tickets"}
+                </button>
+              )}
             </div>
 
             {/* Financials Summary */}
@@ -1430,6 +1515,17 @@ export default function ManualBookingsPage() {
                                     <Mail className="h-3.5 w-3.5" />
                                   </button>
                                 </>
+                              )}
+                              {hasPermission("bookings:cancel") && (
+                                <button
+                                  type="button"
+                                  disabled={actionBusy === `delete-ticket-${t.id}`}
+                                  onClick={() => void handleDeleteTicket(t)}
+                                  className="rounded border border-rose-500/30 p-1.5 text-rose-400 hover:bg-rose-500/10 disabled:opacity-50"
+                                  title="Delete Ticket"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
                               )}
                             </div>
                           </td>

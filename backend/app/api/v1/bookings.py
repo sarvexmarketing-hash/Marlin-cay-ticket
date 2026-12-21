@@ -28,6 +28,8 @@ from app.services.booking_service import (
     cancel_booking,
     confirm_booking,
     create_manual_booking,
+    delete_booking,
+    delete_ticket,
     record_booking_payment,
     refund_booking,
     reissue_ticket,
@@ -433,3 +435,29 @@ def reissue_ticket_endpoint(
     db.commit()
     db.refresh(ticket)
     return _to_ticket_out(ticket)
+
+
+@router.delete("/tickets/{ticket_id}")
+def delete_ticket_endpoint(
+    request: Request,
+    ticket_id: UUID,
+    actor: User = Depends(require_permission("bookings:cancel")),
+    db: Session = Depends(get_db),
+):
+    ip, ua = extract_client_meta(request)
+    result = delete_ticket(db, ticket_id, actor, ip_address=ip, user_agent=ua)
+    db.commit()
+    return result
+
+
+@router.delete("/bookings/{booking_id}")
+def delete_booking_endpoint(
+    request: Request,
+    booking_id: UUID,
+    actor: User = Depends(require_permission("bookings:cancel")),
+    db: Session = Depends(get_db),
+):
+    ip, ua = extract_client_meta(request)
+    result = delete_booking(db, booking_id, actor, ip_address=ip, user_agent=ua)
+    db.commit()
+    return result

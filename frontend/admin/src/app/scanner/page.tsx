@@ -14,10 +14,12 @@ import {
   Search,
   SwitchCamera,
   Ticket,
+  Trash2,
   User,
   XCircle,
 } from "lucide-react";
 import { AdminShell } from "@/components/AdminShell";
+import { useAuth } from "@/components/AuthProvider";
 import { apiFetch, formatCurrency } from "@/lib/api";
 import {
   CameraDeviceInfo,
@@ -102,6 +104,7 @@ interface BookedTicketRow {
 }
 
 export default function AdminScannerPage() {
+  const { hasPermission } = useAuth();
   const [events, setEvents] = useState<EventLite[]>([]);
   const [eventId, setEventId] = useState("");
   const [gateName, setGateName] = useState("Main Gate");
@@ -837,17 +840,45 @@ export default function AdminScannerPage() {
                         {t.checked_in_at ? new Date(t.checked_in_at).toLocaleString() : "Not scanned yet"}
                       </td>
                       <td className="py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => submitQrToken(t.ticket_code)}
-                          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                            t.status === "active"
-                              ? "bg-brand-500 text-slate-950"
-                              : "border border-white/10 text-slate-400"
-                          }`}
-                        >
-                          {t.status === "active" ? "Check In" : "Verify"}
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => submitQrToken(t.ticket_code)}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                              t.status === "active"
+                                ? "bg-brand-500 text-slate-950"
+                                : "border border-white/10 text-slate-400"
+                            }`}
+                          >
+                            {t.status === "active" ? "Check In" : "Verify"}
+                          </button>
+                          {hasPermission("bookings:cancel") && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (
+                                  !window.confirm(
+                                    `Delete ticket ${t.ticket_code}? Its QR pass will stop working and inventory will be restored.`
+                                  )
+                                ) {
+                                  return;
+                                }
+                                try {
+                                  await apiFetch(`/tickets/${t.id}`, { method: "DELETE" });
+                                  await loadData(eventIdRef.current, ticketSearchRef.current);
+                                } catch (err) {
+                                  window.alert(
+                                    err instanceof Error ? err.message : "Failed to delete ticket"
+                                  );
+                                }
+                              }}
+                              className="rounded-lg border border-rose-500/30 p-1.5 text-rose-400 hover:bg-rose-500/10"
+                              title="Delete Ticket"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
