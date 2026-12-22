@@ -186,7 +186,7 @@ export function BookNowModal({
       onClick={onClose}
     >
       <div
-        className="relative max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-silver-chrome/35 bg-charcoal p-6 shadow-2xl sm:p-8"
+        className="relative max-h-[92vh] w-full max-w-3xl overflow-x-hidden overflow-y-auto rounded-3xl border border-silver-chrome/35 bg-charcoal p-4 shadow-2xl sm:p-8"
         onClick={(e) => e.stopPropagation()}
       >
         <OrnateCorners />
@@ -213,9 +213,9 @@ export function BookNowModal({
           </div>
         </div>
 
-        <div className="mt-6 grid gap-6 md:grid-cols-12">
-          {/* Left: ICICI QR Card */}
-          <div className="flex flex-col items-center rounded-2xl border border-white/15 bg-obsidian/90 p-4 text-center md:col-span-5">
+        <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-12">
+          {/* QR Card: below details on mobile, left column on desktop */}
+          <div className="order-2 flex min-w-0 flex-col items-center rounded-2xl border border-white/15 bg-obsidian/90 p-4 text-center md:order-1 md:col-span-5">
             <div className="w-full max-w-[235px] overflow-hidden rounded-2xl border border-white/15 bg-white shadow-xl">
               <img
                 src="/images/upi-payment-qr.jpg"
@@ -271,8 +271,8 @@ export function BookNowModal({
             </div>
           </div>
 
-          {/* Right: Tier Selection, Mandatory Details & WhatsApp Confirmation */}
-          <div className="flex flex-col justify-between md:col-span-7">
+          {/* Details & Form: first on mobile, right column on desktop */}
+          <div className="order-1 flex min-w-0 flex-col justify-between md:order-2 md:col-span-7">
             {submittedWhatsappUrl ? (
               <div className="my-auto space-y-4 rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-6 text-center">
                 <CheckCircle2 className="mx-auto h-11 w-11 text-emerald-300" />
@@ -322,7 +322,7 @@ export function BookNowModal({
                         setCategoryId(e.target.value);
                         setQuantity(1);
                       }}
-                      className="rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 text-sm text-white focus:border-gold focus:outline-none sm:col-span-2"
+                      className="w-full min-w-0 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2.5 text-sm text-white focus:border-gold focus:outline-none sm:col-span-2"
                     >
                       {bookableCats.map((c) => (
                         <option key={c.id} value={c.id}>

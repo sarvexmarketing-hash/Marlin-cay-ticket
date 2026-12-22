@@ -676,8 +676,8 @@ export function EventExperience({ event }: EventExperienceProps) {
             className="relative mx-auto mt-12 max-w-5xl rounded-3xl border border-silver-chrome/35 bg-obsidian/90 p-6 shadow-2xl sm:p-10"
           >
             <OrnateCorners />
-            <div className="grid items-center gap-8 md:grid-cols-12">
-              <div className="flex flex-col items-center md:col-span-5">
+            <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-12">
+              <div className="order-2 flex min-w-0 flex-col items-center md:order-1 md:col-span-5">
                 <div className="w-full max-w-[260px] overflow-hidden rounded-2xl border border-white/20 bg-white shadow-[0_0_35px_rgba(255,255,255,0.12)]">
                   <img
                     src="/images/upi-payment-qr.jpg"
@@ -685,12 +685,12 @@ export function EventExperience({ event }: EventExperienceProps) {
                     className="h-auto w-full object-contain"
                   />
                 </div>
-                <p className="mt-3 text-center font-mono text-[11px] text-silver-muted">
+                <p className="mt-3 max-w-full break-all text-center font-mono text-[11px] text-silver-muted">
                   ADHIKARIINFRAANDHOSPITALITY.eazypay@icici
                 </p>
               </div>
 
-              <div className="space-y-5 md:col-span-7">
+              <div className="order-1 min-w-0 space-y-5 md:order-2 md:col-span-7">
                 <div>
                   <span className="text-[10px] font-semibold uppercase tracking-[0.26em] text-gold">
                     Direct UPI Payment &amp; WhatsApp Ticketing
