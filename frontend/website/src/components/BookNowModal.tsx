@@ -506,8 +506,8 @@ export function BookNowModal({
                       </>
                     ) : (
                       <>
-                        <MessageCircle className="h-4 w-4" />
-                        Send Payment Proof on WhatsApp ({PAYMENT_WHATSAPP_DISPLAY})
+                        <MessageCircle className="h-4 w-4 shrink-0" />
+                        <span>Send Payment Proof on WhatsApp to Confirm Your Ticket</span>
                       </>
                     )}
                   </button>
