@@ -118,7 +118,7 @@ export function Navbar({
                   setOpen(false);
                   setPickerMode("call");
                 }}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-gold-light"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-obsidian transition hover:bg-slate-200"
               >
                 <Phone className="h-4 w-4" />
                 Call to Book

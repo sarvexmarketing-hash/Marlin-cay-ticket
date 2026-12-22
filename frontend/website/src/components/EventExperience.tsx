@@ -264,9 +264,9 @@ export function EventExperience({ event }: EventExperienceProps) {
               <button
                 type="button"
                 onClick={() => setPickerState({ mode: "call" })}
-                className="inline-flex items-center gap-2.5 rounded-full border border-white/20 bg-white/5 px-6 py-3.5 text-xs font-semibold uppercase tracking-[0.18em] text-white backdrop-blur transition hover:border-gold/50 hover:text-gold-light"
+                className="inline-flex items-center gap-2.5 rounded-full bg-white px-6 py-3.5 text-xs font-bold uppercase tracking-[0.18em] text-obsidian shadow-[0_0_24px_rgba(255,255,255,0.2)] transition hover:scale-[1.02] hover:bg-slate-200"
               >
-                <Phone className="h-4 w-4 text-gold" />
+                <Phone className="h-4 w-4" />
                 Call to Book
               </button>
               <button
@@ -581,7 +581,7 @@ export function EventExperience({ event }: EventExperienceProps) {
                                 quantity: qty,
                               })
                             }
-                            className="inline-flex items-center justify-center gap-1.5 rounded-full border border-gold/40 bg-obsidian px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-gold-light transition hover:bg-gold/15"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-obsidian shadow-[0_0_16px_rgba(255,255,255,0.16)] transition hover:bg-slate-200"
                           >
                             <Phone className="h-3.5 w-3.5" />
                             Call to Book
