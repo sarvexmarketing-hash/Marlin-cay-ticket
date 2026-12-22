@@ -185,6 +185,19 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
     categories = [
         TicketCategory(
             event_id=event.id,
+            name="Entry Pass",
+            slug="entry-pass",
+            price=Decimal("1199.00"),
+            currency="INR",
+            description="Non-alcoholic festival admission pass with 1 starter and unlimited main course.",
+            benefits=["No Alcohol", "1 Starter", "Unlimited Main Course"],
+            total_allocated=200,
+            issued_quantity=0,
+            status="active",
+            sort_order=0,
+        ),
+        TicketCategory(
+            event_id=event.id,
             name="Stags",
             slug="stags",
             price=Decimal("1999.00"),
