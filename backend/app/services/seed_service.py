@@ -157,10 +157,17 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
         status="published",
         is_featured=True,
         terms_and_conditions=(
-            "1. Admission is strictly via a valid, active individual QR pass issued by Marlin Cay Events.\n"
-            "2. Each QR code permits a single entry and becomes invalid immediately upon check-in.\n"
-            "3. Guests must carry a valid government-issued photo ID for verification at the gate.\n"
-            "4. Management reserves the right of admission and may enforce venue safety guidelines."
+            "1. A valid event pass is mandatory for entry. Each pass is valid only for the specified package and number of guests.\n"
+            "2. Passes are non-refundable for voluntary cancellations and no-shows, subject to applicable law.\n"
+            "3. Management reserves the right to refuse entry or remove guests for misconduct, intoxication or inappropriate behaviour.\n"
+            "4. Outside food, beverages, weapons and illegal substances are strictly prohibited.\n"
+            "5. All guests are subject to security checks and must follow venue safety regulations.\n"
+            "6. Management shall not be responsible for the loss or theft of personal belongings, except where legally liable.\n"
+            "7. Guests shall be held responsible for any damage caused to venue property through negligence or misconduct.\n"
+            "8. Alcohol service is strictly subject to applicable excise regulations and permitted timings.\n"
+            "9. Management reserves the right to modify event timings or artist line-up due to unforeseen circumstances, subject to applicable consumer rights.\n"
+            "10. The event is subject to statutory permissions and government regulations.\n\n"
+            "DRINK RESPONSIBLY | DO NOT DRINK & DRIVE"
         ),
         cancellation_policy=(
             "Confirmed bookings may be cancelled up to 72 hours before event doors open for a full refund, "

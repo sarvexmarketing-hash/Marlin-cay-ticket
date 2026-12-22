@@ -33,7 +33,7 @@ export default async function TermsPage() {
           </h1>
           <div className="mt-6 whitespace-pre-line text-sm leading-relaxed text-silver">
             {event?.terms_and_conditions ||
-              "1. Admission is strictly via a valid individual QR pass issued by the organizer.\n2. Each QR code permits a single entry and becomes invalid immediately upon scan.\n3. Management reserves the right of admission."}
+              "1. A valid event pass is mandatory for entry. Each pass is valid only for the specified package and number of guests.\n2. Passes are non-refundable for voluntary cancellations and no-shows, subject to applicable law.\n3. Management reserves the right to refuse entry or remove guests for misconduct, intoxication or inappropriate behaviour.\n4. Outside food, beverages, weapons and illegal substances are strictly prohibited.\n5. All guests are subject to security checks and must follow venue safety regulations.\n6. Management shall not be responsible for the loss or theft of personal belongings, except where legally liable.\n7. Guests shall be held responsible for any damage caused to venue property through negligence or misconduct.\n8. Alcohol service is strictly subject to applicable excise regulations and permitted timings.\n9. Management reserves the right to modify event timings or artist line-up due to unforeseen circumstances, subject to applicable consumer rights.\n10. The event is subject to statutory permissions and government regulations.\n\nDRINK RESPONSIBLY | DO NOT DRINK & DRIVE"}
           </div>
         </div>
       </main>
