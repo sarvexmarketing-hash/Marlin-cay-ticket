@@ -281,6 +281,32 @@ def seed_sample_event_if_empty(db: Session) -> Event | None:
             status="active",
             sort_order=6,
         ),
+        TicketCategory(
+            event_id=event.id,
+            name="VIP Lounge 4 Seating",
+            slug="vip-lounge-4-seating",
+            price=Decimal("8999.00"),
+            currency="INR",
+            description="Reserved VIP Lounge seating pass for 4 guests.",
+            benefits=["VIP Lounge Seating", "4 Guests Included"],
+            total_allocated=25,
+            issued_quantity=0,
+            status="active",
+            sort_order=7,
+        ),
+        TicketCategory(
+            event_id=event.id,
+            name="VIP Lounge 6 Seating",
+            slug="vip-lounge-6-seating",
+            price=Decimal("15999.00"),
+            currency="INR",
+            description="Reserved VIP Lounge seating pass for 6 guests.",
+            benefits=["VIP Lounge Seating", "6 Guests Included"],
+            total_allocated=20,
+            issued_quantity=0,
+            status="active",
+            sort_order=8,
+        ),
     ]
     db.add_all(categories)
 
